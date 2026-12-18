@@ -16,8 +16,22 @@ if _ROOT not in sys.path:
 from web_ui.paths import ensure_runtime_files, get_app_dir, get_bundle_dir  # noqa: E402
 
 
+def _ensure_ssl_certs() -> None:
+    """Ensure PyInstaller frozen binaries on macOS/Windows find CA certificates."""
+    try:
+        import certifi
+
+        ca_path = certifi.where()
+        if ca_path and os.path.exists(ca_path):
+            os.environ.setdefault("SSL_CERT_FILE", ca_path)
+            os.environ.setdefault("REQUESTS_CA_BUNDLE", ca_path)
+    except Exception:
+        pass
+
+
 def _run_worker() -> None:
     """Run upstream main.py directly as a subprocess worker (for frozen .exe mode)."""
+    _ensure_ssl_certs()
     ensure_runtime_files()
     app_dir = get_app_dir()
     bundle_dir = get_bundle_dir()
@@ -40,6 +54,7 @@ def _open_browser_later(url: str, delay: float = 1.2) -> None:
 
 
 def main() -> None:
+    _ensure_ssl_certs()
     if "--worker" in sys.argv:
         _run_worker()
         return

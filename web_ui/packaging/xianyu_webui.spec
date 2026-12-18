@@ -2,7 +2,7 @@
 """PyInstaller spec for building XianyuAutoAgent Windows .exe (with Web UI)."""
 
 import os
-from PyInstaller.utils.hooks import collect_submodules
+from PyInstaller.utils.hooks import collect_data_files, collect_submodules
 
 ROOT = os.path.abspath(os.path.join(SPECPATH, "..", ".."))
 
@@ -33,7 +33,7 @@ datas = [
     (os.path.join(ROOT, "web_ui", "static"), os.path.join("web_ui", "static")),
     (os.path.join(ROOT, "prompts"), "prompts"),
     (os.path.join(ROOT, ".env.example"), "."),
-]
+] + collect_data_files("certifi")
 
 a = Analysis(
     [os.path.join(ROOT, "web_ui", "launcher.py")],
