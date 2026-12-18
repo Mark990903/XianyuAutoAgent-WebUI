@@ -266,10 +266,7 @@ class TechAgent(BaseAgent):
             messages=messages,
             temperature=0.4,
             max_tokens=500,
-            top_p=0.8,
-            extra_body={
-                "enable_search": True,
-            }
+            top_p=0.8
         )
 
         return self.safety_filter(response.choices[0].message.content)

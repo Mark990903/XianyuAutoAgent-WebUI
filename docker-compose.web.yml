@@ -1,0 +1,28 @@
+services:
+  xianyu-webui:
+    build:
+      context: .
+      dockerfile: Dockerfile.web
+    image: xianyuautoagent-web:local
+    container_name: xianyuautoagent-web
+    restart: always
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./data:/app/data
+      - ./prompts:/app/prompts
+      - ./.env:/app/.env
+    environment:
+      - TZ=Asia/Shanghai
+      - WEB_UI_HOST=0.0.0.0
+      - WEB_UI_PORT=8080
+      - WEB_UI_NO_BROWSER=1
+      - AUTO_START_BOT=true
+      - NO_PROXY=localhost,127.0.0.1,goofish.com,.goofish.com,taobao.com,.taobao.com,alicdn.com,.alicdn.com
+      - no_proxy=localhost,127.0.0.1,goofish.com,.goofish.com,taobao.com,.taobao.com,alicdn.com,.alicdn.com
+    networks:
+      - xianyu-network
+
+networks:
+  xianyu-network:
+    driver: bridge

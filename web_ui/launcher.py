@@ -1,0 +1,83 @@
+from __future__ import annotations
+
+import argparse
+import os
+import runpy
+import sys
+import threading
+import time
+import webbrowser
+
+# Ensure project root is on sys.path when launched as `python web_ui/launcher.py`
+_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if _ROOT not in sys.path:
+    sys.path.insert(0, _ROOT)
+
+from web_ui.paths import ensure_runtime_files, get_app_dir, get_bundle_dir  # noqa: E402
+
+
+def _run_worker() -> None:
+    """Run upstream main.py directly as a subprocess worker (for frozen .exe mode)."""
+    ensure_runtime_files()
+    app_dir = get_app_dir()
+    bundle_dir = get_bundle_dir()
+    os.chdir(app_dir)
+    for p in (str(app_dir), str(bundle_dir)):
+        if p not in sys.path:
+            sys.path.insert(0, p)
+    runpy.run_module("main", run_name="__main__")
+
+
+def _open_browser_later(url: str, delay: float = 1.2) -> None:
+    def _target() -> None:
+        time.sleep(delay)
+        try:
+            webbrowser.open(url)
+        except Exception:
+            pass
+
+    threading.Thread(target=_target, daemon=True).start()
+
+
+def main() -> None:
+    if "--worker" in sys.argv:
+        _run_worker()
+        return
+
+    parser = argparse.ArgumentParser(description="XianyuAutoAgent Web UI Launcher")
+    parser.add_argument(
+        "--host",
+        default=os.getenv("WEB_UI_HOST", "127.0.0.1"),
+        help="Bind host (default: 127.0.0.1, set 0.0.0.0 for LAN/Docker)",
+    )
+    parser.add_argument(
+        "--port",
+        type=int,
+        default=int(os.getenv("WEB_UI_PORT", "8080")),
+        help="Bind port (default: 8080)",
+    )
+    parser.add_argument(
+        "--no-browser",
+        action="store_true",
+        default=os.getenv("WEB_UI_NO_BROWSER", "").lower() in ("1", "true", "yes"),
+        help="Do not open browser automatically",
+    )
+    args = parser.parse_args()
+
+    ensure_runtime_files()
+
+    display_host = "127.0.0.1" if args.host in ("0.0.0.0", "::") else args.host
+    url = f"http://{display_host}:{args.port}"
+    print(f"[XianyuAutoAgent Web UI] 管理界面已启动: {url}", flush=True)
+
+    if not args.no_browser:
+        _open_browser_later(url)
+
+    import uvicorn
+    from web_ui.server import app
+
+    uvicorn.run(app, host=args.host, port=args.port, log_level="warning")
+
+
+if __name__ == "__main__":
+    main()

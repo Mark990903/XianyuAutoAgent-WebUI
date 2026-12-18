@@ -1,0 +1,105 @@
+name: Build Windows & macOS Releases
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    name: Build Windows (x64 .exe)
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.10
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt -r web_ui/requirements-ui.txt pyinstaller
+
+      - name: Build Windows EXE
+        run: |
+          pyinstaller --clean --noconfirm web_ui/packaging/xianyu_webui.spec
+
+      - name: Package Windows ZIP
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path release_pkg | Out-Null
+          Copy-Item dist/XianyuAutoAgent.exe release_pkg/
+          Copy-Item .env.example release_pkg/
+          Compress-Archive -Path release_pkg/* -DestinationPath XianyuAutoAgent-Windows-x64.zip -Force
+
+      - name: Upload Windows artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: XianyuAutoAgent-Windows-x64
+          path: XianyuAutoAgent-Windows-x64.zip
+
+  build-macos:
+    name: Build macOS (Apple Silicon)
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.10
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt -r web_ui/requirements-ui.txt pyinstaller
+
+      - name: Build macOS binary
+        run: |
+          pyinstaller --clean --noconfirm web_ui/packaging/xianyu_webui.spec
+
+      - name: Package macOS ZIP
+        run: |
+          mkdir -p release_pkg
+          cp dist/XianyuAutoAgent release_pkg/
+          cp .env.example release_pkg/
+          cat <<'EOF' > release_pkg/启动闲鱼助手.command
+          #!/bin/bash
+          cd "$(dirname "$0")"
+          chmod +x ./XianyuAutoAgent
+          ./XianyuAutoAgent
+          EOF
+          chmod +x release_pkg/XianyuAutoAgent release_pkg/启动闲鱼助手.command
+          (cd release_pkg && zip -r ../XianyuAutoAgent-macOS-arm64.zip .)
+
+      - name: Upload macOS artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: XianyuAutoAgent-macOS-arm64
+          path: XianyuAutoAgent-macOS-arm64.zip
+
+  release:
+    name: Publish GitHub Release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [build-windows, build-macos]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download all artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+
+      - name: Create Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            artifacts/XianyuAutoAgent-Windows-x64/XianyuAutoAgent-Windows-x64.zip
+            artifacts/XianyuAutoAgent-macOS-arm64/XianyuAutoAgent-macOS-arm64.zip

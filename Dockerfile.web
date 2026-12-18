@@ -1,0 +1,50 @@
+FROM python:3.10-alpine AS builder
+
+WORKDIR /app
+
+RUN apk add --no-cache --virtual .build-deps \
+    gcc \
+    musl-dev \
+    libffi-dev \
+    build-base
+
+RUN python -m venv /opt/venv
+ENV PATH="/opt/venv/bin:$PATH"
+
+COPY requirements.txt ./
+COPY web_ui/requirements-ui.txt ./web_ui/requirements-ui.txt
+RUN pip install --no-cache-dir -r requirements.txt -r web_ui/requirements-ui.txt
+
+FROM python:3.10-alpine
+
+ENV TZ=Asia/Shanghai \
+    PYTHONIOENCODING=utf-8 \
+    LANG=C.UTF-8 \
+    PATH="/opt/venv/bin:$PATH" \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    WEB_UI_HOST=0.0.0.0 \
+    WEB_UI_PORT=8080 \
+    WEB_UI_NO_BROWSER=1 \
+    AUTO_START_BOT=true
+
+RUN apk add --no-cache tzdata \
+    && ln -snf /usr/share/zoneinfo/Asia/Shanghai /etc/localtime \
+    && echo Asia/Shanghai > /etc/timezone \
+    && rm -rf /var/cache/apk/*
+
+WORKDIR /app
+
+COPY --from=builder /opt/venv /opt/venv
+
+RUN mkdir -p data prompts
+
+COPY .env.example ./
+COPY prompts/ prompts/
+COPY main.py XianyuAgent.py XianyuApis.py context_manager.py ./
+COPY utils/ utils/
+COPY web_ui/ web_ui/
+
+EXPOSE 8080
+
+CMD ["python", "web_ui/launcher.py", "--host", "0.0.0.0", "--port", "8080", "--no-browser"]

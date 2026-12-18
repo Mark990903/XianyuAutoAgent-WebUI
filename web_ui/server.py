@@ -1,0 +1,581 @@
+from __future__ import annotations
+
+import asyncio
+import json
+import os
+import re
+import shutil
+import sqlite3
+import sys
+import time
+from contextlib import asynccontextmanager
+from typing import Any, Dict, List, Optional
+
+from dotenv import dotenv_values
+from fastapi import FastAPI, HTTPException, Query, Request, WebSocket, WebSocketDisconnect
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
+from openai import OpenAI
+from pydantic import BaseModel
+
+from web_ui.bot_runner import BotRunner
+from web_ui.paths import (
+    PROMPT_META,
+    ensure_runtime_files,
+    get_bundle_dir,
+    get_db_path,
+    get_env_path,
+    get_prompts_dir,
+    get_static_dir,
+)
+from web_ui.sandbox import simulate_chat
+
+KNOWN_ENV_KEYS = [
+    "API_KEY",
+    "COOKIES_STR",
+    "MODEL_BASE_URL",
+    "MODEL_NAME",
+    "TOGGLE_KEYWORDS",
+    "SIMULATE_HUMAN_TYPING",
+    "LOG_LEVEL",
+    "WEB_UI_PASSWORD",
+]
+
+PROMPT_BY_KEY = {item["key"]: item for item in PROMPT_META}
+
+runner = BotRunner()
+
+
+def _read_env_dict() -> Dict[str, str]:
+    env_path = get_env_path()
+    if not env_path.exists():
+        return {}
+    raw = dotenv_values(env_path)
+    return {k: (v or "") for k, v in raw.items() if k}
+
+
+def _is_env_ready(cfg: Dict[str, str]) -> bool:
+    api_key = cfg.get("API_KEY", "").strip()
+    cookie = cfg.get("COOKIES_STR", "").strip()
+    if not api_key or "默认使用" in api_key:
+        return False
+    if not cookie or "your_cookies" in cookie:
+        return False
+    return True
+
+
+def _write_env_updates(updates: Dict[str, str]) -> None:
+    env_path = get_env_path()
+    existing_lines: List[str] = []
+    if env_path.exists():
+        existing_lines = env_path.read_text(encoding="utf-8").splitlines()
+
+    cleaned: Dict[str, str] = {}
+    for k, v in updates.items():
+        if v is None:
+            continue
+        val = str(v).replace("\r", "").replace("\n", "").strip()
+        cleaned[k] = val
+
+    written_keys = set()
+    new_lines: List[str] = []
+    for line in existing_lines:
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#") or "=" not in line:
+            new_lines.append(line)
+            continue
+        key = line.split("=", 1)[0].strip()
+        if key in cleaned:
+            new_lines.append(f"{key}={cleaned[key]}")
+            written_keys.add(key)
+        else:
+            new_lines.append(line)
+
+    for k, v in cleaned.items():
+        if k not in written_keys:
+            new_lines.append(f"{k}={v}")
+
+    env_path.write_text("\n".join(new_lines) + "\n", encoding="utf-8")
+
+
+def _get_ui_password() -> str:
+    env_pwd = os.getenv("WEB_UI_PASSWORD", "").strip()
+    if env_pwd:
+        return env_pwd
+    return _read_env_dict().get("WEB_UI_PASSWORD", "").strip()
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    ensure_runtime_files()
+    runner.bind_loop(asyncio.get_running_loop())
+
+    auto_start = os.getenv("AUTO_START_BOT", "true").lower() in ("1", "true", "yes")
+    if auto_start and _is_env_ready(_read_env_dict()):
+        runner.start()
+
+    yield
+    runner.stop()
+
+
+app = FastAPI(title="XianyuAutoAgent Web UI", lifespan=lifespan)
+
+
+@app.middleware("http")
+async def optional_password_auth(request: Request, call_next):
+    pwd = _get_ui_password()
+    path = request.url.path
+    if pwd and path.startswith("/api/") and path not in ("/api/auth/status", "/api/auth/login"):
+        token = request.headers.get("X-UI-Password") or request.cookies.get("xy_ui_pwd") or ""
+        if token != pwd:
+            return JSONResponse(status_code=401, content={"detail": "需要访问密码"})
+    return await call_next(request)
+
+
+class AuthLoginRequest(BaseModel):
+    password: str
+
+
+class ConfigUpdateRequest(BaseModel):
+    API_KEY: Optional[str] = None
+    COOKIES_STR: Optional[str] = None
+    MODEL_BASE_URL: Optional[str] = None
+    MODEL_NAME: Optional[str] = None
+    TOGGLE_KEYWORDS: Optional[str] = None
+    SIMULATE_HUMAN_TYPING: Optional[str] = None
+    LOG_LEVEL: Optional[str] = None
+    WEB_UI_PASSWORD: Optional[str] = None
+    restart: bool = False
+
+
+class TestLLMRequest(BaseModel):
+    API_KEY: Optional[str] = None
+    MODEL_BASE_URL: Optional[str] = None
+    MODEL_NAME: Optional[str] = None
+
+
+class PromptUpdateRequest(BaseModel):
+    content: str
+
+
+class SandboxChatRequest(BaseModel):
+    user_msg: str
+    item_desc: str = ""
+    history: List[Dict[str, str]] = []
+    bargain_count: int = 0
+    prompt_overrides: Optional[Dict[str, str]] = None
+
+
+class FetchItemRequest(BaseModel):
+    input: str
+
+
+@app.get("/")
+def serve_index():
+    index_path = get_static_dir() / "index.html"
+    if not index_path.exists():
+        raise HTTPException(status_code=404, detail="前端页面未找到")
+    return FileResponse(index_path)
+
+
+@app.get("/api/auth/status")
+def auth_status(request: Request):
+    pwd = _get_ui_password()
+    if not pwd:
+        return {"required": False, "authenticated": True}
+    token = request.headers.get("X-UI-Password") or request.cookies.get("xy_ui_pwd") or ""
+    return {"required": True, "authenticated": token == pwd}
+
+
+@app.post("/api/auth/login")
+def auth_login(req: AuthLoginRequest):
+    pwd = _get_ui_password()
+    if pwd and req.password != pwd:
+        raise HTTPException(status_code=401, detail="密码错误")
+    resp = JSONResponse({"ok": True})
+    if pwd:
+        resp.set_cookie("xy_ui_pwd", pwd, httponly=True, samesite="lax")
+    return resp
+
+
+@app.get("/api/status")
+def get_status():
+    cfg = _read_env_dict()
+    return {
+        "bot": runner.status(),
+        "env_ready": _is_env_ready(cfg),
+        "model_name": cfg.get("MODEL_NAME", "qwen-max"),
+        "simulate_human_typing": cfg.get("SIMULATE_HUMAN_TYPING", "False"),
+    }
+
+
+@app.post("/api/bot/start")
+def start_bot():
+    if not _is_env_ready(_read_env_dict()):
+        raise HTTPException(status_code=400, detail="请先在「配置中心」填好有效的 API_KEY 和 COOKIES_STR")
+    return {"bot": runner.start()}
+
+
+@app.post("/api/bot/stop")
+def stop_bot():
+    return {"bot": runner.stop()}
+
+
+@app.post("/api/bot/restart")
+def restart_bot():
+    if not _is_env_ready(_read_env_dict()):
+        raise HTTPException(status_code=400, detail="请先在「配置中心」填好有效的 API_KEY 和 COOKIES_STR")
+    return {"bot": runner.restart()}
+
+
+@app.get("/api/logs")
+def get_logs(hide_heartbeat: bool = Query(True), limit: int = Query(300, ge=1, le=2000)):
+    return {"logs": runner.recent_logs(hide_heartbeat=hide_heartbeat, limit=limit)}
+
+
+@app.post("/api/logs/clear")
+def clear_logs():
+    runner.clear_logs()
+    return {"ok": True}
+
+
+@app.websocket("/ws/logs")
+async def ws_logs(ws: WebSocket):
+    pwd = _get_ui_password()
+    if pwd:
+        token = ws.cookies.get("xy_ui_pwd") or ws.query_params.get("password") or ""
+        if token != pwd:
+            await ws.close(code=4401)
+            return
+
+    await ws.accept()
+    q = runner.subscribe()
+    try:
+        await ws.send_json({"type": "status", "data": runner.status()})
+        while True:
+            try:
+                event = await asyncio.wait_for(q.get(), timeout=15.0)
+                await ws.send_json(event)
+            except asyncio.TimeoutError:
+                await ws.send_json({"type": "status", "data": runner.status()})
+    except WebSocketDisconnect:
+        pass
+    finally:
+        runner.unsubscribe(q)
+
+
+@app.get("/api/config")
+def get_config():
+    cfg = _read_env_dict()
+    result = {k: cfg.get(k, "") for k in KNOWN_ENV_KEYS}
+    if not result["MODEL_BASE_URL"]:
+        result["MODEL_BASE_URL"] = "https://dashscope.aliyuncs.com/compatible-mode/v1"
+    if not result["MODEL_NAME"]:
+        result["MODEL_NAME"] = "qwen-max"
+    if not result["TOGGLE_KEYWORDS"]:
+        result["TOGGLE_KEYWORDS"] = "。"
+    if not result["SIMULATE_HUMAN_TYPING"]:
+        result["SIMULATE_HUMAN_TYPING"] = "True"
+    if not result["LOG_LEVEL"]:
+        result["LOG_LEVEL"] = "DEBUG"
+    return {"config": result, "env_ready": _is_env_ready(result)}
+
+
+@app.put("/api/config")
+def update_config(req: ConfigUpdateRequest):
+    updates: Dict[str, str] = {}
+    for k in KNOWN_ENV_KEYS:
+        val = getattr(req, k, None)
+        if val is not None:
+            updates[k] = val
+    _write_env_updates(updates)
+
+    bot_state = runner.status()
+    if req.restart:
+        if _is_env_ready(_read_env_dict()):
+            bot_state = runner.restart()
+    return {"ok": True, "bot": bot_state, "env_ready": _is_env_ready(_read_env_dict())}
+
+
+@app.post("/api/config/test-llm")
+async def test_llm(req: TestLLMRequest):
+    cfg = _read_env_dict()
+    api_key = (req.API_KEY if req.API_KEY is not None else cfg.get("API_KEY", "")).strip()
+    base_url = (
+        req.MODEL_BASE_URL
+        if req.MODEL_BASE_URL is not None
+        else cfg.get("MODEL_BASE_URL", "https://dashscope.aliyuncs.com/compatible-mode/v1")
+    ).strip()
+    model_name = (
+        req.MODEL_NAME if req.MODEL_NAME is not None else cfg.get("MODEL_NAME", "qwen-max")
+    ).strip()
+
+    if not api_key or "默认使用" in api_key:
+        return {"ok": False, "error": "请先填写有效的 API_KEY"}
+
+    def _call() -> Dict[str, Any]:
+        t0 = time.perf_counter()
+        try:
+            client = OpenAI(api_key=api_key, base_url=base_url, timeout=12.0)
+            resp = client.chat.completions.create(
+                model=model_name,
+                messages=[{"role": "user", "content": "请仅回复OK"}],
+                max_tokens=10,
+            )
+            content = (resp.choices[0].message.content or "").strip()
+            return {
+                "ok": True,
+                "reply": content,
+                "model": model_name,
+                "latency_ms": int((time.perf_counter() - t0) * 1000),
+            }
+        except Exception as exc:
+            return {
+                "ok": False,
+                "error": str(exc),
+                "model": model_name,
+                "latency_ms": int((time.perf_counter() - t0) * 1000),
+            }
+
+    return await asyncio.to_thread(_call)
+
+
+@app.get("/api/prompts")
+def list_prompts():
+    prompts_dir = get_prompts_dir()
+    bundle_prompts = get_bundle_dir() / "prompts"
+    items = []
+    for meta in PROMPT_META:
+        target = prompts_dir / meta["filename"]
+        example = prompts_dir / meta["example"]
+        if not example.exists():
+            example = bundle_prompts / meta["example"]
+
+        content = ""
+        if target.exists():
+            content = target.read_text(encoding="utf-8")
+        elif example.exists():
+            content = example.read_text(encoding="utf-8")
+
+        items.append(
+            {
+                "key": meta["key"],
+                "title": meta["title"],
+                "desc": meta["desc"],
+                "filename": meta["filename"],
+                "content": content,
+                "has_example": example.exists(),
+            }
+        )
+    return {"prompts": items}
+
+
+@app.put("/api/prompts/{key}")
+def save_prompt(key: str, req: PromptUpdateRequest):
+    meta = PROMPT_BY_KEY.get(key)
+    if not meta:
+        raise HTTPException(status_code=404, detail="未知的专家类型")
+    target = get_prompts_dir() / meta["filename"]
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(req.content, encoding="utf-8")
+    return {"ok": True, "key": key, "length": len(req.content)}
+
+
+@app.post("/api/prompts/{key}/reset")
+def reset_prompt(key: str):
+    meta = PROMPT_BY_KEY.get(key)
+    if not meta:
+        raise HTTPException(status_code=404, detail="未知的专家类型")
+    prompts_dir = get_prompts_dir()
+    example = prompts_dir / meta["example"]
+    if not example.exists():
+        example = get_bundle_dir() / "prompts" / meta["example"]
+    if not example.exists():
+        raise HTTPException(status_code=404, detail="未找到默认示例模板")
+
+    target = prompts_dir / meta["filename"]
+    shutil.copyfile(example, target)
+    return {"ok": True, "key": key, "content": target.read_text(encoding="utf-8")}
+
+
+@app.post("/api/sandbox/chat")
+async def sandbox_chat(req: SandboxChatRequest):
+    if not req.user_msg.strip():
+        raise HTTPException(status_code=400, detail="请输入模拟买家消息")
+    try:
+        result = await asyncio.to_thread(
+            simulate_chat,
+            user_msg=req.user_msg.strip(),
+            item_desc=req.item_desc,
+            history=req.history,
+            bargain_count=req.bargain_count,
+            prompt_overrides=req.prompt_overrides,
+        )
+        return result
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"模拟调用失败: {exc}") from exc
+
+
+def _query_db(sql: str, params: tuple = ()) -> List[Dict[str, Any]]:
+    db_path = get_db_path()
+    if not db_path.exists():
+        return []
+    conn = sqlite3.connect(str(db_path))
+    conn.row_factory = sqlite3.Row
+    try:
+        cur = conn.execute(sql, params)
+        return [dict(r) for r in cur.fetchall()]
+    except sqlite3.Error:
+        return []
+    finally:
+        conn.close()
+
+
+@app.get("/api/items")
+def list_items():
+    rows = _query_db(
+        "SELECT item_id, price, description, data, last_updated FROM items ORDER BY last_updated DESC LIMIT 100"
+    )
+    items = []
+    for r in rows:
+        title = ""
+        try:
+            parsed = json.loads(r.get("data") or "{}")
+            title = parsed.get("title") or parsed.get("desc", "")[:40]
+        except Exception:
+            pass
+        items.append(
+            {
+                "item_id": r["item_id"],
+                "title": title or f"商品 {r['item_id']}",
+                "price": r["price"],
+                "description": r["description"] or "",
+                "last_updated": r["last_updated"],
+            }
+        )
+    return {"items": items}
+
+
+def _extract_item_id(raw: str) -> Optional[str]:
+    text = (raw or "").strip()
+    if not text:
+        return None
+    m = re.search(r"(?:[?&]id=|itemId=)(\d{8,})", text)
+    if m:
+        return m.group(1)
+    m = re.search(r"\b(\d{10,})\b", text)
+    if m:
+        return m.group(1)
+    return None
+
+
+@app.post("/api/items/fetch")
+async def fetch_item_info(req: FetchItemRequest):
+    item_id = _extract_item_id(req.input)
+    if not item_id:
+        raise HTTPException(
+            status_code=400,
+            detail="无法识别商品 ID，请粘贴包含 id=数字 的闲鱼链接或纯数字商品 ID",
+        )
+
+    cfg = _read_env_dict()
+    cookies_str = cfg.get("COOKIES_STR", "").strip()
+    if not cookies_str or "your_cookies" in cookies_str:
+        raise HTTPException(status_code=400, detail="请先在「配置中心」填好有效的 COOKIES_STR")
+
+    def _do_fetch() -> Dict[str, Any]:
+        from web_ui.paths import get_app_dir
+
+        for p in (str(get_app_dir()), str(get_bundle_dir())):
+            if p not in sys.path:
+                sys.path.insert(0, p)
+
+        prev_cwd = os.getcwd()
+        try:
+            os.chdir(get_app_dir())
+            from XianyuApis import XianyuApis  # type: ignore
+            from context_manager import ChatContextManager  # type: ignore
+            from utils.xianyu_utils import trans_cookies  # type: ignore
+
+            api_client = XianyuApis()
+            parsed_cookies = trans_cookies(cookies_str)
+            for k, v in parsed_cookies.items():
+                api_client.session.cookies.set(k, v)
+
+            api_result = api_client.get_item_info(item_id)
+            if not isinstance(api_result, dict) or "data" not in api_result or "itemDO" not in api_result["data"]:
+                raise RuntimeError(f"拉取商品失败: {api_result}")
+
+            item_do = api_result["data"]["itemDO"]
+            cm = ChatContextManager(db_path=str(get_db_path()))
+            cm.save_item_info(item_id, item_do)
+
+            price = item_do.get("soldPrice", "")
+            desc = item_do.get("desc", "") or ""
+            title = item_do.get("title") or desc[:40] or f"商品 {item_id}"
+            return {
+                "item_id": item_id,
+                "title": title,
+                "price": price,
+                "description": desc,
+            }
+        finally:
+            os.chdir(prev_cwd)
+
+    try:
+        item = await asyncio.to_thread(_do_fetch)
+        return {"ok": True, "item": item}
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+
+@app.get("/api/chats")
+def list_chats():
+    rows = _query_db(
+        """
+        SELECT
+            m.chat_id,
+            m.user_id,
+            m.item_id,
+            COUNT(*) AS msg_count,
+            MAX(m.timestamp) AS last_time,
+            (
+                SELECT content FROM messages m2
+                WHERE m2.chat_id = m.chat_id
+                ORDER BY m2.id DESC LIMIT 1
+            ) AS last_message,
+            COALESCE(b.count, 0) AS bargain_count,
+            i.price AS item_price,
+            i.description AS item_desc
+        FROM messages m
+        LEFT JOIN chat_bargain_counts b ON b.chat_id = m.chat_id
+        LEFT JOIN items i ON i.item_id = m.item_id
+        WHERE m.chat_id IS NOT NULL AND m.chat_id != ''
+        GROUP BY m.chat_id
+        ORDER BY last_time DESC
+        LIMIT 100
+        """
+    )
+    return {"chats": rows}
+
+
+@app.get("/api/chats/{chat_id}")
+def get_chat_messages(chat_id: str):
+    rows = _query_db(
+        """
+        SELECT id, user_id, item_id, role, content, timestamp
+        FROM messages
+        WHERE chat_id = ?
+        ORDER BY id ASC
+        LIMIT 500
+        """,
+        (chat_id,),
+    )
+    return {"chat_id": chat_id, "messages": rows}
+
+
+static_dir = get_static_dir()
+if static_dir.exists():
+    app.mount("/static", StaticFiles(directory=str(static_dir)), name="static")
