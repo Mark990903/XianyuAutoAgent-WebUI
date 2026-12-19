@@ -38,6 +38,9 @@
         <button class="nav-item" data-tab="config">
           <svg class="icon" aria-hidden="true"><use href="/static/icons.svg#settings"/></svg>账号与模型
         </button>
+        <button class="nav-item" data-tab="items">
+          <svg class="icon" aria-hidden="true"><use href="/static/icons.svg#layers"/></svg>我的商品
+        </button>
         <button class="nav-item" data-tab="prompts">
           <svg class="icon" aria-hidden="true"><use href="/static/icons.svg#box"/></svg>专家与沙盒
         </button>
@@ -46,7 +49,10 @@
         </button>
       </nav>
 
-      <img class="mascot" src="/static/fish.svg" alt="" />
+      <button id="btn-open-guide" class="mascot-btn" type="button" aria-label="点我打开使用说明">
+        <span class="mascot-tip">点我打开使用说明</span>
+        <img class="mascot" src="/static/fish.svg" alt="" />
+      </button>
       <div class="sidebar-footer">
         <div class="status-pill" id="sidebar-status">
           <span class="dot"></span>
@@ -208,6 +214,74 @@
         </div>
       </section>
 
+      <!-- Tab 2.5: My Items -->
+      <section id="tab-items" class="tab-panel">
+        <header class="page-header">
+          <div>
+            <h1>我的商品</h1>
+            <p class="muted">提前录入你在售的商品，AI 回复买家时会直接读取本地信息，不再请求闲鱼详情接口，彻底避免风控漏回</p>
+          </div>
+        </header>
+
+        <div id="item-fetch-banner" class="banner hidden"></div>
+
+        <div class="split-layout items-layout">
+          <div class="panel">
+            <div class="panel-header">
+              <div class="panel-title" id="item-form-title">录入商品</div>
+              <button id="btn-reset-item-form" class="btn btn-sm">清空表单</button>
+            </div>
+            <div class="form-grid">
+              <div class="form-group full-span">
+                <div class="label-with-help">
+                  <label for="item-input-id">商品链接或 ID</label>
+                  <span class="help-tip" tabindex="0" aria-label="如何获取商品链接或ID">?
+                    <span class="help-tooltip">
+                      <strong>在哪里获取商品链接 / ID？</strong><br />
+                      1. <b>网页版闲鱼（推荐）</b>：打开 www.goofish.com →「我发布的」→ 点开商品，直接复制浏览器地址栏网址（如 <code>https://www.goofish.com/item?id=123456789012</code>）。<br />
+                      2. <b>手机闲鱼 App</b>：进入商品详情页 → 右上角「分享」→「复制链接」，粘贴含 <code>id=数字</code> 的链接或纯数字 ID 即可。
+                    </span>
+                  </span>
+                </div>
+                <div class="sandbox-fetch-row">
+                  <input id="item-input-id" type="text" placeholder="粘贴 https://www.goofish.com/item?id=... 或纯数字商品 ID" />
+                  <button id="btn-try-autofill" class="btn btn-sm" title="尝试自动读取闲鱼信息，如遇风控可直接手动填写">尝试自动读取</button>
+                </div>
+              </div>
+
+              <div class="form-group">
+                <label for="item-input-title">商品标题</label>
+                <input id="item-input-title" type="text" placeholder="例如：九成新无线耳机" />
+              </div>
+
+              <div class="form-group">
+                <label for="item-input-price">当前售价（元）</label>
+                <input id="item-input-price" type="number" min="0" step="0.01" placeholder="例如：299" />
+              </div>
+
+              <div class="form-group full-span">
+                <label for="item-input-desc">商品详情与内部备注（AI 会据此回答买家）</label>
+                <textarea id="item-input-desc" rows="6" placeholder="粘贴闲鱼商品介绍，还可以顺便写上最低底价、发货时间、成色细节或注意事项，AI 回复会更准确"></textarea>
+              </div>
+            </div>
+            <div class="panel-footer">
+              <span class="muted">保存后立即生效，无需重启机器人</span>
+              <button id="btn-save-item" class="btn btn-primary">保存商品</button>
+            </div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-header">
+              <div class="panel-title">已录入商品 <span id="items-count">0</span></div>
+              <button id="btn-refresh-items" class="btn btn-sm">刷新</button>
+            </div>
+            <div id="items-list" class="chat-list">
+              <div class="chat-empty">还没有录入商品，在左侧添加你的第一个在售商品吧</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
       <!-- Tab 3: Prompts & Sandbox -->
       <section id="tab-prompts" class="tab-panel">
         <header class="page-header">
@@ -260,26 +334,9 @@
               </div>
             </div>
 
-            <div class="sandbox-fetch-bar">
-              <div class="label-with-help">
-                <label for="sandbox-fetch-input">商品链接或 ID</label>
-                <span class="help-tip" tabindex="0" aria-label="如何获取商品链接或ID">?
-                  <span class="help-tooltip">
-                    <strong>在哪里获取商品链接 / ID？</strong><br />
-                    1. <b>网页版闲鱼（推荐）</b>：打开 www.goofish.com →「我发布的」→ 点开商品，直接复制浏览器地址栏网址（如 <code>https://www.goofish.com/item?id=123456789012</code>）。<br />
-                    2. <b>手机闲鱼 App</b>：进入商品详情页 → 右上角「分享」→「复制链接」，粘贴含 <code>id=数字</code> 的链接或纯数字 ID 即可。
-                  </span>
-                </span>
-              </div>
-              <div class="sandbox-fetch-row">
-                <input id="sandbox-fetch-input" type="text" placeholder="粘贴 https://www.goofish.com/item?id=... 或纯数字商品 ID" />
-                <button id="btn-fetch-item" class="btn btn-primary btn-sm">一键拉取</button>
-              </div>
-            </div>
-
             <div class="sandbox-item-bar">
               <div class="form-group compact">
-                <label for="sandbox-item-select">已缓存商品</label>
+                <label for="sandbox-item-select">选择商品（来自「我的商品」）</label>
                 <select id="sandbox-item-select">
                   <option value="">-- 手动填写商品描述 --</option>
                 </select>
@@ -336,6 +393,39 @@
         </div>
       </section>
     </main>
+  </div>
+
+  <div id="guide-modal" class="modal hidden">
+    <div class="modal-card guide-modal-card">
+      <div class="panel-header">
+        <h2>使用说明与常见排查</h2>
+        <button id="btn-close-guide-modal" class="btn btn-sm">关闭</button>
+      </div>
+      <div class="guide-body">
+        <div class="guide-section">
+          <h3>一、快速上手流程（4 步搞定）</h3>
+          <ol class="guide-list">
+            <li><b>账号与模型</b>：选择一个大模型预设（如通义千问 / DeepSeek），填好 <b>API 密钥</b> 和 <b>闲鱼网页版 Cookie</b>（不知道怎么拿可把鼠标移到旁边的 <code>?</code> 查看步骤），点「测试连接」通过后「保存并重启」。</li>
+            <li><b>我的商品</b>：把你在售的商品链接/ID、标题、售价和详情录入保存（可顺便写上底价与注意事项）。提前录入后，AI 回复会直接读本地，彻底避免闲鱼风控漏回。</li>
+            <li><b>专家与沙盒</b>：根据你的商品微调话术，在右侧模拟买家提问测试效果，满意后点「保存并重启」。</li>
+            <li><b>挂机与人工接管</b>：关掉浏览器网页不影响后台运行（不要关闭启动时的黑色终端窗口即可）。如需暂停<b>某一位客户</b>的自动回复，直接在该客户的闲鱼聊天窗口发送一个句号 <code>。</code> 即可切换为人工接管（再次发送 <code>。</code> 恢复 AI 回复）；如需暂停<b>全部客户</b>的自动回复，在「运行控制台」右上角点击 <b>「停止」</b> 按钮即可。</li>
+          </ol>
+        </div>
+
+        <div class="guide-section">
+          <h3>二、常见报错怎么看？</h3>
+          <ul class="guide-list">
+            <li><b>「需录入 / RGV587 / 自动读取受限」</b>：闲鱼商品详情接口触发了滑块风控。前往 <b>「我的商品」</b> 手动填一次该商品信息并保存即可彻底解决。</li>
+            <li><b>「403 / 无权限 / 未实名 / 限流」</b>：大模型账号未实名认证、未开通模型服务或免费额度已用完。请登录对应模型平台控制台检查，并在「账号与模型」点「测试连接」验证。</li>
+            <li><b>「闲鱼连接异常 / Cookie 失效」</b>：闲鱼网页版登录已过期。重新登录 <code>www.goofish.com</code> 复制最新 Cookie，粘贴保存并重启即可。</li>
+            <li><b>其他看不懂的报错</b>：在「运行控制台」点右上角 <b>「复制诊断信息」</b>（已自动隐藏密钥和 Cookie），直接发给开发者就能快速定位。</li>
+          </ul>
+        </div>
+      </div>
+      <div class="panel-footer">
+        <button id="btn-guide-ok" class="btn btn-primary full-width">我知道了</button>
+      </div>
+    </div>
   </div>
 
   <div id="update-modal" class="modal hidden">

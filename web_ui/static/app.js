@@ -68,6 +68,7 @@ $$(".nav-item").forEach((btn) => {
       box.scrollTop = box.scrollHeight;
     }
     if (tab === "config") loadConfig();
+    if (tab === "items") loadItemsTab();
     if (tab === "prompts") {
       loadPrompts();
       loadItemsForSandbox();
@@ -138,6 +139,9 @@ const buyerLine = /^用户: (.*?) \(ID: [^)]+\), 商品: [^,]+, 会话: [^,]+, �
 
 function describeLog(entry) {
   const text = entry.text.replace(logPrefix, "");
+  if (text.includes("RGV587_ERROR") || text.includes("获取商品信息失败")) {
+    return ["需录入", "warn", "闲鱼限制自动读取该商品详情，请到「我的商品」手动录入后即可自动回复"];
+  }
   if (["ERROR", "CRITICAL"].includes(entry.level)) return ["错误", "error", text];
   if (entry.level === "WARNING") return ["警告", "warn", text];
   if (buyerLine.test(text)) return ["买家", "buyer", text.replace(buyerLine, "$1 · ")];
@@ -520,38 +524,149 @@ $("#sandbox-item-select").addEventListener("change", (e) => {
   }
 });
 
-async function fetchItemByInput() {
-  const inputEl = $("#sandbox-fetch-input");
-  const raw = inputEl.value.trim();
+/* ---------- My Items ---------- */
+function resetItemForm() {
+  $("#item-form-title").textContent = "录入商品";
+  $("#item-input-id").value = "";
+  $("#item-input-title").value = "";
+  $("#item-input-price").value = "";
+  $("#item-input-desc").value = "";
+  $("#item-fetch-banner").classList.add("hidden");
+}
+
+function editItemIntoForm(it) {
+  $("#item-form-title").textContent = "编辑商品";
+  $("#item-input-id").value = it.item_id;
+  $("#item-input-title").value = it.title || "";
+  $("#item-input-price").value = it.price ?? "";
+  $("#item-input-desc").value = it.description || "";
+  $("#item-fetch-banner").classList.add("hidden");
+  $("#item-input-title").focus();
+}
+
+async function loadItemsTab() {
+  try {
+    const { items } = await api("/api/items");
+    state.cachedItems = items;
+    $("#items-count").textContent = items.length;
+    const list = $("#items-list");
+    list.innerHTML = "";
+    if (!items.length) {
+      list.innerHTML = '<div class="chat-empty">还没有录入商品，在左侧添加你的第一个在售商品吧</div>';
+      return;
+    }
+    for (const it of items) {
+      const card = document.createElement("div");
+      card.className = "item-card";
+
+      const head = document.createElement("div");
+      head.className = "item-card-head";
+      head.append(
+        textElement("div", "item-card-title", it.title || `商品 ${it.item_id}`),
+        textElement("div", "item-card-price", `¥${it.price ?? "-"}`)
+      );
+
+      const desc = textElement("div", "item-card-desc", it.description || "暂无详细描述");
+
+      const foot = document.createElement("div");
+      foot.className = "item-card-foot";
+      const actions = document.createElement("div");
+      actions.className = "item-card-actions";
+
+      const btnEdit = document.createElement("button");
+      btnEdit.className = "btn btn-sm";
+      btnEdit.textContent = "编辑";
+      btnEdit.addEventListener("click", () => editItemIntoForm(it));
+
+      const btnDel = document.createElement("button");
+      btnDel.className = "btn btn-sm btn-danger";
+      btnDel.textContent = "删除";
+      btnDel.addEventListener("click", async () => {
+        if (!confirm(`确定删除商品「${it.title}」吗？`)) return;
+        try {
+          await api(`/api/items/${encodeURIComponent(it.item_id)}`, { method: "DELETE" });
+          toast("商品已删除");
+          await loadItemsTab();
+          await loadItemsForSandbox();
+        } catch (e) {
+          toast(e.message, "err");
+        }
+      });
+
+      actions.append(btnEdit, btnDel);
+      foot.append(textElement("span", "", `编号 ${it.item_id}`), actions);
+      card.append(head, desc, foot);
+      list.appendChild(card);
+    }
+  } catch (e) {
+    toast(e.message, "err");
+  }
+}
+
+$("#btn-try-autofill").addEventListener("click", async () => {
+  const raw = $("#item-input-id").value.trim();
   if (!raw) {
     toast("请先粘贴闲鱼商品链接或商品 ID", "err");
     return;
   }
-  const btn = $("#btn-fetch-item");
+  const btn = $("#btn-try-autofill");
+  const banner = $("#item-fetch-banner");
   btn.disabled = true;
-  btn.textContent = "拉取中...";
+  btn.textContent = "读取中...";
+  banner.classList.add("hidden");
   try {
-    const { item } = await api("/api/items/fetch", {
+    const res = await api("/api/items/fetch", {
       method: "POST",
       body: JSON.stringify({ input: raw }),
     });
-    await loadItemsForSandbox();
-    $("#sandbox-item-select").value = item.item_id;
-    $("#sandbox-item-desc").value = `商品标题：${item.title}\n当前售价：${item.price}元\n商品详情：${item.description}`;
-    inputEl.value = "";
-    toast(`已拉取商品：${item.title}`);
+    if (res.ok && res.item) {
+      $("#item-input-id").value = res.item.item_id;
+      $("#item-input-title").value = res.item.title || "";
+      $("#item-input-price").value = res.item.price ?? "";
+      $("#item-input-desc").value = res.item.description || "";
+      await loadItemsTab();
+      await loadItemsForSandbox();
+      toast(`已自动读取并保存：${res.item.title}`);
+    } else {
+      if (res.item_id) $("#item-input-id").value = res.item_id;
+      banner.className = "banner";
+      banner.textContent = res.message || "闲鱼当前限制自动读取，请直接手动填写下方信息并保存。";
+      banner.classList.remove("hidden");
+      $("#item-input-title").focus();
+    }
   } catch (e) {
-    toast(e.message, "err");
+    banner.className = "banner";
+    banner.textContent = `自动读取未成功（${e.message}），可直接手动填写下方信息并保存。`;
+    banner.classList.remove("hidden");
   } finally {
     btn.disabled = false;
-    btn.textContent = "一键拉取";
+    btn.textContent = "尝试自动读取";
   }
-}
-
-$("#btn-fetch-item").addEventListener("click", fetchItemByInput);
-$("#sandbox-fetch-input").addEventListener("keydown", (e) => {
-  if (e.key === "Enter" && !e.isComposing) $("#btn-fetch-item").click();
 });
+
+$("#btn-save-item").addEventListener("click", async () => {
+  const input = $("#item-input-id").value.trim();
+  const title = $("#item-input-title").value.trim();
+  const price = $("#item-input-price").value.trim() || "0";
+  const description = $("#item-input-desc").value.trim();
+  if (!input) return toast("请粘贴商品链接或商品 ID", "err");
+  if (!title) return toast("请填写商品标题", "err");
+  try {
+    await api("/api/items", {
+      method: "POST",
+      body: JSON.stringify({ input, title, price, description }),
+    });
+    toast("商品已保存到本地库，AI 回复将优先读取");
+    resetItemForm();
+    await loadItemsTab();
+    await loadItemsForSandbox();
+  } catch (e) {
+    toast(e.message, "err");
+  }
+});
+
+$("#btn-reset-item-form").addEventListener("click", resetItemForm);
+$("#btn-refresh-items").addEventListener("click", loadItemsTab);
 
 const INTENT_LABELS = {
   price: "议价专家",
@@ -716,6 +831,19 @@ async function loadChatDetail(chat) {
 }
 
 $("#btn-refresh-history").addEventListener("click", loadChats);
+
+/* ---------- Guide Modal ---------- */
+const guideModal = $("#guide-modal");
+const closeGuide = () => guideModal.classList.add("hidden");
+$("#btn-open-guide").addEventListener("click", () => guideModal.classList.remove("hidden"));
+$("#btn-close-guide-modal").addEventListener("click", closeGuide);
+$("#btn-guide-ok").addEventListener("click", closeGuide);
+guideModal.addEventListener("click", (e) => {
+  if (e.target === guideModal) closeGuide();
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && !guideModal.classList.contains("hidden")) closeGuide();
+});
 
 /* ---------- Auto Update ---------- */
 let latestUpdateInfo = null;

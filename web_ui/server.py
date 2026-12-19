@@ -175,6 +175,13 @@ class FetchItemRequest(BaseModel):
     input: str
 
 
+class SaveItemRequest(BaseModel):
+    input: str
+    title: str
+    price: str = "0"
+    description: str = ""
+
+
 class UpdateApplyRequest(BaseModel):
     use_mirror: bool = True
     force: bool = False
@@ -566,8 +573,72 @@ async def fetch_item_info(req: FetchItemRequest):
     try:
         item = await asyncio.to_thread(_do_fetch)
         return {"ok": True, "item": item}
-    except Exception as exc:
-        raise HTTPException(status_code=500, detail=str(exc)) from exc
+    except Exception:
+        return {
+            "ok": False,
+            "item_id": item_id,
+            "message": "闲鱼当前限制自动读取该商品，请直接手动填写标题、售价和描述后点击保存即可。",
+        }
+
+
+@app.post("/api/items")
+def save_item_manual(req: SaveItemRequest):
+    item_id = _extract_item_id(req.input)
+    if not item_id:
+        raise HTTPException(
+            status_code=400,
+            detail="无法识别商品 ID，请粘贴包含 id=数字 的闲鱼链接或纯数字商品 ID",
+        )
+    title = req.title.strip()
+    if not title:
+        raise HTTPException(status_code=400, detail="请填写商品标题")
+
+    try:
+        price_val = float(str(req.price).strip() or "0")
+    except ValueError:
+        raise HTTPException(status_code=400, detail="售价格式不正确，请输入数字")
+
+    from web_ui.paths import get_app_dir
+
+    for p in (str(get_app_dir()), str(get_bundle_dir())):
+        if p not in sys.path:
+            sys.path.insert(0, p)
+
+    from context_manager import ChatContextManager  # type: ignore
+
+    desc = req.description.strip()
+    item_do = {
+        "itemId": item_id,
+        "title": title,
+        "soldPrice": price_val,
+        "desc": desc or title,
+        "source": "manual",
+    }
+    cm = ChatContextManager(db_path=str(get_db_path()))
+    cm.save_item_info(item_id, item_do)
+    return {
+        "ok": True,
+        "item": {
+            "item_id": item_id,
+            "title": title,
+            "price": price_val,
+            "description": desc,
+        },
+    }
+
+
+@app.delete("/api/items/{item_id}")
+def delete_item(item_id: str):
+    db_path = get_db_path()
+    if not db_path.exists():
+        return {"ok": True}
+    conn = sqlite3.connect(str(db_path))
+    try:
+        conn.execute("DELETE FROM items WHERE item_id = ?", (item_id,))
+        conn.commit()
+    finally:
+        conn.close()
+    return {"ok": True}
 
 
 @app.get("/api/chats")
