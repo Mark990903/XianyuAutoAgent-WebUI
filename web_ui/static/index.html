@@ -338,10 +338,6 @@
         <span>最新版本：<strong id="upd-latest">-</strong></span>
       </div>
       <div id="upd-notes" class="update-notes">正在检查最新版本...</div>
-      <label class="checkbox-label">
-        <input type="checkbox" id="chk-use-mirror" checked />
-        优先使用国内加速镜像下载（失败自动回退 GitHub 官方源）
-      </label>
       <div id="upd-progress-wrap" class="progress-wrap hidden">
         <div class="progress-track">
           <div id="upd-progress-bar" class="progress-bar" style="width: 0%"></div>
@@ -349,8 +345,7 @@
         <div id="upd-progress-text" class="muted">准备下载...</div>
       </div>
       <div class="panel-footer">
-        <a id="upd-release-link" href="#" target="_blank" class="btn btn-sm">查看 Release 页面</a>
-        <button id="btn-apply-update" class="btn btn-primary btn-sm" disabled>一键更新并重启</button>
+        <button id="btn-apply-update" class="btn btn-primary full-width" disabled>一键更新并重启</button>
       </div>
     </div>
   </div>

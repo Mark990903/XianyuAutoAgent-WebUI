@@ -174,7 +174,7 @@ class FetchItemRequest(BaseModel):
 
 
 class UpdateApplyRequest(BaseModel):
-    use_mirror: bool = False
+    use_mirror: bool = True
     force: bool = False
 
 

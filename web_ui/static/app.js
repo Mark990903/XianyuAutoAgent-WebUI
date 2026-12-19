@@ -697,7 +697,6 @@ async function checkForUpdate(openModal = false) {
       $("#upd-current").textContent = `v${info.current_version}`;
       $("#upd-latest").textContent = `v${info.latest_version}`;
       $("#upd-notes").textContent = info.release_notes || "暂无更新说明";
-      $("#upd-release-link").href = info.html_url || "#";
 
       const btn = $("#btn-apply-update");
       if (!info.has_update) {
@@ -782,7 +781,7 @@ $("#btn-apply-update").addEventListener("click", async () => {
   try {
     await api("/api/update/apply", {
       method: "POST",
-      body: JSON.stringify({ use_mirror: $("#chk-use-mirror").checked }),
+      body: JSON.stringify({ use_mirror: true }),
     });
     pollUpdateProgress();
   } catch (e) {
