@@ -60,15 +60,22 @@ def _run_worker() -> None:
     runpy.run_module("main", run_name="__main__")
 
 
-def _open_browser_later(url: str, delay: float = 1.2) -> None:
-    def _target() -> None:
-        time.sleep(delay)
-        try:
-            webbrowser.open(url)
-        except Exception:
-            pass
+def _open_browser_when_ready(host: str, port: int, url: str, timeout: float = 20.0) -> None:
+    """Wait until the local HTTP port is actually accepting connections before opening browser."""
+    import socket
 
-    threading.Thread(target=_target, daemon=True).start()
+    def _target() -> None:
+        deadline = time.time() + timeout
+        probe_host = "127.0.0.1" if host in ("0.0.0.0", "::", "") else host
+        while time.time() < deadline:
+            try:
+                with socket.create_connection((probe_host, port), timeout=0.3):
+                    webbrowser.open(url)
+                    return
+            except OSError:
+                time.sleep(0.2)
+
+    threading.Thread(target=_target, daemon=True, name="xianyu-open-browser").start()
 
 
 def main() -> None:
@@ -110,7 +117,7 @@ def main() -> None:
     print(f"[XianyuAutoAgent Web UI] 管理界面已启动: {url}", flush=True)
 
     if not args.no_browser:
-        _open_browser_later(url)
+        _open_browser_when_ready(args.host, args.port, url)
 
     import uvicorn
     from web_ui.server import app, register_shutdown_handler, runner
