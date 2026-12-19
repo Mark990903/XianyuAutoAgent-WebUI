@@ -97,6 +97,9 @@ function renderStatus(data) {
     $("#stat-model").textContent = data.model_name;
     $("#sidebar-model").textContent = `模型: ${data.model_name}`;
   }
+  if (data.app_version) {
+    $("#sidebar-version").textContent = `v${data.app_version}`;
+  }
   if (typeof data.env_ready === "boolean") {
     $("#stat-env").textContent = data.env_ready ? "配置已就绪" : "请先配置 Key/Cookie";
   }
@@ -608,6 +611,121 @@ async function loadChatDetail(chat) {
 
 $("#btn-refresh-history").addEventListener("click", loadChats);
 
+/* ---------- Auto Update ---------- */
+let latestUpdateInfo = null;
+let updatePollTimer = null;
+
+async function checkForUpdate(openModal = false) {
+  if (openModal) {
+    $("#update-modal").classList.remove("hidden");
+    $("#upd-notes").textContent = "正在连接 GitHub 检查最新版本...";
+    $("#btn-apply-update").disabled = true;
+  }
+  try {
+    const info = await api("/api/update/check");
+    latestUpdateInfo = info;
+    $("#sidebar-version").textContent = `v${info.current_version}`;
+    $("#update-badge").classList.toggle("hidden", !info.has_update);
+
+    if (openModal) {
+      $("#upd-current").textContent = `v${info.current_version}`;
+      $("#upd-latest").textContent = `v${info.latest_version}`;
+      $("#upd-notes").textContent = info.release_notes || "暂无更新说明";
+      $("#upd-release-link").href = info.html_url || "#";
+
+      const btn = $("#btn-apply-update");
+      if (!info.has_update) {
+        btn.textContent = "已是最新版本";
+        btn.disabled = true;
+      } else if (!info.can_self_update) {
+        btn.textContent = "Docker/源码模式请手动更新";
+        btn.disabled = true;
+      } else if (!info.download_url) {
+        btn.textContent = "未找到当前系统安装包";
+        btn.disabled = true;
+      } else {
+        btn.textContent = `一键更新到 v${info.latest_version} 并重启`;
+        btn.disabled = false;
+      }
+    }
+  } catch (e) {
+    if (openModal) {
+      $("#upd-notes").textContent = `检查更新失败：${e.message}`;
+    }
+  }
+}
+
+function pollUpdateProgress() {
+  if (updatePollTimer) clearInterval(updatePollTimer);
+  updatePollTimer = setInterval(async () => {
+    try {
+      const { state: st } = await api("/api/update/status");
+      $("#upd-progress-bar").style.width = `${st.progress_pct || 0}%`;
+      $("#upd-progress-text").textContent = st.message || st.stage;
+      if (st.stage === "error") {
+        clearInterval(updatePollTimer);
+        updatePollTimer = null;
+        toast(st.error || "更新失败", "err");
+        $("#btn-apply-update").disabled = false;
+      } else if (st.stage === "restarting") {
+        clearInterval(updatePollTimer);
+        updatePollTimer = null;
+        waitForServerReconnect();
+      }
+    } catch (_) {
+      // Server exited to apply update — wait for new binary to come back online
+      clearInterval(updatePollTimer);
+      updatePollTimer = null;
+      waitForServerReconnect();
+    }
+  }, 800);
+}
+
+function waitForServerReconnect() {
+  $("#upd-progress-bar").style.width = "100%";
+  $("#upd-progress-text").textContent = "正在重启新版本，完成后将自动刷新页面...";
+  let tries = 0;
+  const timer = setInterval(async () => {
+    tries += 1;
+    try {
+      const res = await fetch("/api/status", { cache: "no-store" });
+      if (res.ok) {
+        clearInterval(timer);
+        toast("更新完成，正在刷新页面...");
+        setTimeout(() => location.reload(), 600);
+      }
+    } catch (_) {
+      if (tries > 40) {
+        clearInterval(timer);
+        $("#upd-progress-text").textContent = "重启耗时较长，请手动刷新页面或重新打开程序。";
+      }
+    }
+  }, 1500);
+}
+
+$("#btn-check-update").addEventListener("click", () => checkForUpdate(true));
+$("#btn-close-update-modal").addEventListener("click", () => {
+  $("#update-modal").classList.add("hidden");
+});
+$("#btn-apply-update").addEventListener("click", async () => {
+  const btn = $("#btn-apply-update");
+  btn.disabled = true;
+  $("#upd-progress-wrap").classList.remove("hidden");
+  $("#upd-progress-bar").style.width = "5%";
+  $("#upd-progress-text").textContent = "正在发起更新...";
+  try {
+    await api("/api/update/apply", {
+      method: "POST",
+      body: JSON.stringify({ use_mirror: $("#chk-use-mirror").checked }),
+    });
+    pollUpdateProgress();
+  } catch (e) {
+    toast(e.message, "err");
+    btn.disabled = false;
+    $("#upd-progress-text").textContent = `更新失败：${e.message}`;
+  }
+});
+
 /* ---------- Auth ---------- */
 $("#auth-submit-btn").addEventListener("click", async () => {
   const pwd = $("#auth-password-input").value;
@@ -630,6 +748,7 @@ async function initApp() {
   }
   await refreshDashboard();
   connectLogWS();
+  checkForUpdate(false);
   if (!state.uptimeTimer) {
     state.uptimeTimer = setInterval(updateUptimeDisplay, 1000);
   }

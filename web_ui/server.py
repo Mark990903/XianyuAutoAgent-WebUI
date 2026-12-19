@@ -29,6 +29,8 @@ from web_ui.paths import (
     get_static_dir,
 )
 from web_ui.sandbox import simulate_chat
+from web_ui.updater import AppUpdater
+from web_ui.version import APP_VERSION
 
 KNOWN_ENV_KEYS = [
     "API_KEY",
@@ -44,6 +46,7 @@ KNOWN_ENV_KEYS = [
 PROMPT_BY_KEY = {item["key"]: item for item in PROMPT_META}
 
 runner = BotRunner()
+updater = AppUpdater()
 
 
 def _read_env_dict() -> Dict[str, str]:
@@ -170,6 +173,11 @@ class FetchItemRequest(BaseModel):
     input: str
 
 
+class UpdateApplyRequest(BaseModel):
+    use_mirror: bool = False
+    force: bool = False
+
+
 @app.get("/")
 def serve_index():
     index_path = get_static_dir() / "index.html"
@@ -206,6 +214,7 @@ def get_status():
         "env_ready": _is_env_ready(cfg),
         "model_name": cfg.get("MODEL_NAME", "qwen-max"),
         "simulate_human_typing": cfg.get("SIMULATE_HUMAN_TYPING", "False"),
+        "app_version": APP_VERSION,
     }
 
 
@@ -574,6 +583,33 @@ def get_chat_messages(chat_id: str):
         (chat_id,),
     )
     return {"chat_id": chat_id, "messages": rows}
+
+
+@app.get("/api/update/check")
+async def check_update():
+    try:
+        return await asyncio.to_thread(updater.check_update)
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+
+@app.post("/api/update/apply")
+async def apply_update(req: UpdateApplyRequest):
+    try:
+        state = await asyncio.to_thread(
+            updater.start_update,
+            runner.stop,
+            req.use_mirror,
+            req.force,
+        )
+        return {"ok": True, "state": state}
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.get("/api/update/status")
+def update_status():
+    return {"state": updater.get_state()}
 
 
 static_dir = get_static_dir()

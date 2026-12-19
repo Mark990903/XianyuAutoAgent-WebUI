@@ -21,6 +21,8 @@ hiddenimports = (
         "web_ui.bot_runner",
         "web_ui.sandbox",
         "web_ui.paths",
+        "web_ui.updater",
+        "web_ui.version",
         "openai",
         "loguru",
         "dotenv",

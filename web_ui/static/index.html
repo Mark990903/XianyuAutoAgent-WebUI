@@ -48,6 +48,13 @@
           <span id="sidebar-status-text">检查中...</span>
         </div>
         <div class="sidebar-meta" id="sidebar-model">模型: -</div>
+        <div class="sidebar-version-row">
+          <span id="sidebar-version">v1.0.0</span>
+          <button id="btn-check-update" class="btn-link">
+            检查更新
+            <span id="update-badge" class="update-dot hidden"></span>
+          </button>
+        </div>
       </div>
     </aside>
 
@@ -307,6 +314,34 @@
         </div>
       </section>
     </main>
+  </div>
+
+  <div id="update-modal" class="modal hidden">
+    <div class="modal-card update-modal-card">
+      <div class="panel-header">
+        <h2>软件版本更新</h2>
+        <button id="btn-close-update-modal" class="btn btn-ghost btn-sm">关闭</button>
+      </div>
+      <div class="update-ver-row">
+        <span>当前版本：<strong id="upd-current">-</strong></span>
+        <span>最新版本：<strong id="upd-latest">-</strong></span>
+      </div>
+      <div id="upd-notes" class="update-notes">正在检查最新版本...</div>
+      <label class="checkbox-label">
+        <input type="checkbox" id="chk-use-mirror" checked />
+        优先使用国内加速镜像下载（失败自动回退 GitHub 官方源）
+      </label>
+      <div id="upd-progress-wrap" class="progress-wrap hidden">
+        <div class="progress-track">
+          <div id="upd-progress-bar" class="progress-bar" style="width: 0%"></div>
+        </div>
+        <div id="upd-progress-text" class="muted">准备下载...</div>
+      </div>
+      <div class="panel-footer">
+        <a id="upd-release-link" href="#" target="_blank" class="btn btn-ghost btn-sm">查看 Release 页面</a>
+        <button id="btn-apply-update" class="btn btn-success btn-sm" disabled>一键更新并重启</button>
+      </div>
+    </div>
   </div>
 
   <div id="toast-container" class="toast-container"></div>
