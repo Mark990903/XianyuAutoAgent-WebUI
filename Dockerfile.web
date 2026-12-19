@@ -26,6 +26,7 @@ ENV TZ=Asia/Shanghai \
     WEB_UI_HOST=0.0.0.0 \
     WEB_UI_PORT=8080 \
     WEB_UI_NO_BROWSER=1 \
+    WEB_UI_NO_TRAY=1 \
     AUTO_START_BOT=true
 
 RUN apk add --no-cache tzdata \

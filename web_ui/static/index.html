@@ -61,10 +61,13 @@
         <div class="sidebar-meta" id="sidebar-model">模型: -</div>
         <div class="sidebar-version-row">
           <span id="sidebar-version">v1.0.0</span>
-          <button id="btn-check-update" class="btn-link">
-            检查更新 <svg class="icon" aria-hidden="true"><use href="/static/icons.svg#refresh"/></svg>
-            <span id="update-badge" class="update-dot hidden"></span>
-          </button>
+          <div class="sidebar-footer-actions">
+            <button id="btn-check-update" class="btn-link">
+              检查更新 <svg class="icon" aria-hidden="true"><use href="/static/icons.svg#refresh"/></svg>
+              <span id="update-badge" class="update-dot hidden"></span>
+            </button>
+            <button id="btn-quit-app" class="btn-link btn-link-danger" title="彻底关闭整个软件及后台机器人">退出软件</button>
+          </div>
         </div>
       </div>
     </aside>
@@ -408,7 +411,7 @@
             <li><b>账号与模型</b>：选择一个大模型预设（如通义千问 / DeepSeek），填好 <b>API 密钥</b> 和 <b>闲鱼网页版 Cookie</b>（不知道怎么拿可把鼠标移到旁边的 <code>?</code> 查看步骤），点「测试连接」通过后「保存并重启」。</li>
             <li><b>我的商品（必做）</b>：把你在售的商品链接/ID、标题、售价和详情录入保存（可顺便写上底价与注意事项）。<b>为保护账号安全、避免触发闲鱼风控，机器人只会自动回复已录入「我的商品」的商品</b>；未录入的商品会自动跳过，留给你人工回复。</li>
             <li><b>专家与沙盒</b>：根据你的商品微调话术，在右侧模拟买家提问测试效果，满意后点「保存并重启」。</li>
-            <li><b>挂机与人工接管</b>：关掉浏览器网页不影响后台运行（不要关闭启动时的黑色终端窗口即可）。如需暂停<b>某一位客户</b>的自动回复，直接在该客户的闲鱼聊天窗口发送一个句号 <code>。</code> 即可切换为人工接管（再次发送 <code>。</code> 恢复 AI 回复）；如需暂停<b>全部客户</b>的自动回复，在「运行控制台」右上角点击 <b>「停止」</b> 按钮即可。</li>
+            <li><b>挂机、人工接管与退出</b>：关掉浏览器网页不影响后台运行，软件会在系统托盘（Mac 顶部菜单栏 / Windows 右下角）常驻小鱼图标，随时可一眼看到是否在线。如需暂停<b>某一位客户</b>的自动回复，直接在该客户的闲鱼聊天窗口发送一个句号 <code>。</code>（再次发送 <code>。</code> 恢复）；如需暂停<b>全部客户</b>，在「运行控制台」右上角点 <b>「停止」</b>；如需彻底关闭整个软件，点左下角 <b>「退出软件」</b> 或托盘小鱼图标里的 <b>「退出软件」</b> 即可。</li>
           </ol>
         </div>
 

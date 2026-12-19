@@ -235,10 +235,11 @@ function connectLogWS() {
       const msg = JSON.parse(ev.data);
       if (msg.type === "log") appendLog(msg.data);
       if (msg.type === "status") renderStatus({ bot: msg.data });
+      if (msg.type === "app_shutdown") showAppExitedPage();
     } catch (_) {}
   };
   ws.onclose = () => {
-    if (state.ws !== ws) return;
+    if (state.ws !== ws || state.appExited) return;
     setLogConnection(false);
     setTimeout(connectLogWS, 3000);
   };
@@ -940,7 +941,24 @@ function waitForServerReconnect() {
   }, 1500);
 }
 
+function showAppExitedPage() {
+  state.appExited = true;
+  if (state.ws) {
+    try { state.ws.close(); } catch (_) {}
+  }
+  document.body.innerHTML = '<div style="display:flex;align-items:center;justify-content:center;height:100vh;font-family:-apple-system,BlinkMacSystemFont,sans-serif;color:#333;background:#f7f7f4;flex-direction:column;gap:10px;text-align:center;padding:24px;"><h2 style="margin:0;">闲鱼助手已安全退出</h2><p style="margin:0;color:#666;">后台机器人已停止，你可以关闭此浏览器标签页；下次启动程序后即可继续使用。</p></div>';
+}
+
 $("#btn-check-update").addEventListener("click", () => checkForUpdate(true));
+$("#btn-quit-app").addEventListener("click", async () => {
+  if (!confirm("确定要彻底退出闲鱼助手吗？\n退出后将停止自动回复，且控制面板也会关闭。")) return;
+  try {
+    await api("/api/app/shutdown", { method: "POST" });
+    showAppExitedPage();
+  } catch (e) {
+    toast(e.message, "err");
+  }
+});
 $("#btn-close-update-modal").addEventListener("click", () => {
   $("#update-modal").classList.add("hidden");
 });

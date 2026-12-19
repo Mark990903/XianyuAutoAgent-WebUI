@@ -115,6 +115,9 @@ a { color: inherit; text-underline-offset: 3px; }
 .sidebar-meta { overflow-wrap: anywhere; margin: 3px 0 12px; }
 .app-shell:has(#tab-dashboard.active) :is(.status-pill,.sidebar-meta) { display: none; }
 .sidebar-version-row { justify-content: space-between; border-top: 1px solid var(--line); padding: 17px 4px 0; }
+.sidebar-footer-actions { display: flex; align-items: center; gap: 10px; }
+.btn-link-danger { color: var(--muted); }
+.btn-link-danger:hover { color: var(--danger); }
 .update-dot, .dot { width: 9px; height: 9px; border-radius: 50%; background: #acaca6; flex: none; }
 .online .dot, .dot.online { background: var(--green); box-shadow: 0 0 0 4px #24bd6012; }
 .update-dot, .offline .dot { background: var(--danger); }

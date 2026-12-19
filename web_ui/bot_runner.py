@@ -207,6 +207,9 @@ class BotRunner:
         with self._lock:
             self._logs.clear()
 
+    def notify_app_shutdown(self) -> None:
+        self._broadcast({"type": "app_shutdown"})
+
     def recent_logs(self, hide_heartbeat: bool = True, limit: int = 300) -> List[Dict[str, Any]]:
         with self._lock:
             items = list(self._logs)

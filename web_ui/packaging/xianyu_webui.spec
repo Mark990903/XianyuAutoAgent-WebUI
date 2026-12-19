@@ -11,6 +11,7 @@ hiddenimports = (
     + collect_submodules("fastapi")
     + collect_submodules("starlette")
     + collect_submodules("websockets")
+    + collect_submodules("pystray")
     + [
         "main",
         "XianyuAgent",
@@ -23,6 +24,10 @@ hiddenimports = (
         "web_ui.paths",
         "web_ui.updater",
         "web_ui.version",
+        "web_ui.tray",
+        "PIL",
+        "PIL.Image",
+        "PIL.ImageDraw",
         "openai",
         "loguru",
         "dotenv",
@@ -46,7 +51,7 @@ a = Analysis(
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
-    excludes=["tkinter", "matplotlib", "numpy", "pandas", "PIL"],
+    excludes=["tkinter", "matplotlib", "numpy", "pandas"],
     noarchive=False,
 )
 
@@ -63,7 +68,7 @@ exe = EXE(
     bootloader_ignore_signals=False,
     strip=False,
     upx=True,
-    console=True,
+    console=False,
     disable_windowed_traceback=False,
     argv_emulation=False,
     target_arch=None,

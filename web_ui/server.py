@@ -49,6 +49,11 @@ PROMPT_BY_KEY = {item["key"]: item for item in PROMPT_META}
 
 runner = BotRunner()
 updater = AppUpdater()
+_shutdown_callbacks: List[Any] = []
+
+
+def register_shutdown_handler(cb: Any) -> None:
+    _shutdown_callbacks.append(cb)
 
 
 def _read_env_dict() -> Dict[str, str]:
@@ -722,6 +727,29 @@ async def apply_update(req: UpdateApplyRequest):
 @app.get("/api/update/status")
 def update_status():
     return {"state": updater.get_state()}
+
+
+@app.post("/api/app/shutdown")
+async def shutdown_app():
+    runner.notify_app_shutdown()
+
+    def _exit_later() -> None:
+        time.sleep(0.4)
+        try:
+            runner.stop()
+        except Exception:
+            pass
+        for cb in list(_shutdown_callbacks):
+            try:
+                cb()
+            except Exception:
+                pass
+        os._exit(0)
+
+    import threading
+
+    threading.Thread(target=_exit_later, daemon=True, name="xianyu-app-shutdown").start()
+    return {"ok": True}
 
 
 static_dir = get_static_dir()

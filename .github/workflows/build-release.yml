@@ -75,7 +75,7 @@ jobs:
           #!/bin/bash
           cd "$(dirname "$0")"
           chmod +x ./XianyuAutoAgent
-          ./XianyuAutoAgent
+          nohup ./XianyuAutoAgent >/dev/null 2>&1 &
           EOF
           chmod +x release_pkg/XianyuAutoAgent release_pkg/启动闲鱼助手.command
           (cd release_pkg && zip -r ../XianyuAutoAgent-macOS-arm64.zip .)

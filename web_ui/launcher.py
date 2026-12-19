@@ -95,6 +95,12 @@ def main() -> None:
         default=os.getenv("WEB_UI_NO_BROWSER", "").lower() in ("1", "true", "yes"),
         help="Do not open browser automatically",
     )
+    parser.add_argument(
+        "--no-tray",
+        action="store_true",
+        default=os.getenv("WEB_UI_NO_TRAY", "").lower() in ("1", "true", "yes"),
+        help="Disable system tray / menu bar icon",
+    )
     args = parser.parse_args()
 
     ensure_runtime_files()
@@ -107,9 +113,48 @@ def main() -> None:
         _open_browser_later(url)
 
     import uvicorn
-    from web_ui.server import app
+    from web_ui.server import app, register_shutdown_handler, runner
 
-    uvicorn.run(app, host=args.host, port=args.port, log_level="warning")
+    use_tray = (not args.no_tray) and (sys.platform in ("darwin", "win32"))
+    if not use_tray:
+        uvicorn.run(app, host=args.host, port=args.port, log_level="warning")
+        return
+
+    config = uvicorn.Config(app, host=args.host, port=args.port, log_level="warning")
+    server = uvicorn.Server(config)
+
+    from web_ui.tray import TrayController
+
+    def _shutdown_all() -> None:
+        try:
+            runner.notify_app_shutdown()
+            time.sleep(0.25)
+        except Exception:
+            pass
+        try:
+            runner.stop()
+        except Exception:
+            pass
+        server.should_exit = True
+        threading.Timer(1.2, lambda: os._exit(0)).start()
+
+    tray = TrayController(
+        url=url,
+        on_restart_bot=lambda: runner.restart(),
+        on_quit=_shutdown_all,
+    )
+    register_shutdown_handler(tray.stop)
+
+    server_thread = threading.Thread(target=server.run, daemon=True, name="xianyu-uvicorn")
+    server_thread.start()
+
+    try:
+        tray.run_blocking()
+    except Exception:
+        # Fallback if headless environment cannot initialize tray
+        server_thread.join()
+    finally:
+        _shutdown_all()
 
 
 if __name__ == "__main__":
