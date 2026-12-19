@@ -965,7 +965,26 @@ function showAppExitedPage() {
   if (state.ws) {
     try { state.ws.close(); } catch (_) {}
   }
-  document.body.innerHTML = '<div style="display:flex;align-items:center;justify-content:center;height:100vh;font-family:-apple-system,BlinkMacSystemFont,sans-serif;color:#333;background:#f7f7f4;flex-direction:column;gap:12px;text-align:center;padding:24px;"><h2 style="margin:0;">闲鱼助手已安全退出</h2><p style="margin:0;color:#666;">后台机器人已停止，你可以关闭此浏览器标签页；重新启动程序后可点击下方按钮恢复连接。</p><button onclick="location.reload()" style="margin-top:6px;padding:9px 20px;border-radius:10px;border:1px solid #d8d8d0;background:#fff;color:#1e1e1a;font-size:14px;font-weight:600;cursor:pointer;">重新连接</button></div>';
+  document.body.innerHTML = '<div style="display:flex;align-items:center;justify-content:center;height:100vh;font-family:-apple-system,BlinkMacSystemFont,sans-serif;color:#333;background:#f7f7f4;flex-direction:column;gap:12px;text-align:center;padding:24px;"><h2 style="margin:0;">闲鱼助手已安全退出</h2><p style="margin:0;color:#666;">后台机器人已停止，你可以关闭此浏览器标签页；重新启动程序后可点击下方按钮恢复连接。</p><button id="btn-reconnect-app" style="margin-top:6px;padding:9px 20px;border-radius:10px;border:1px solid #d8d8d0;background:#fff;color:#1e1e1a;font-size:14px;font-weight:600;cursor:pointer;">重新连接</button><p id="reconnect-hint" style="margin:0;font-size:13px;color:#c45100;min-height:20px;"></p></div>';
+  const btn = document.getElementById("btn-reconnect-app");
+  const hint = document.getElementById("reconnect-hint");
+  if (btn) {
+    btn.addEventListener("click", async () => {
+      btn.disabled = true;
+      btn.textContent = "检测中...";
+      if (hint) hint.textContent = "";
+      try {
+        const res = await fetch("/api/status", { cache: "no-store" });
+        if (res.ok) {
+          location.reload();
+          return;
+        }
+      } catch (_) {}
+      btn.disabled = false;
+      btn.textContent = "重新连接";
+      if (hint) hint.textContent = "尚未检测到软件运行，请先启动闲鱼助手后再点重新连接。";
+    });
+  }
 }
 
 document.addEventListener("visibilitychange", async () => {
