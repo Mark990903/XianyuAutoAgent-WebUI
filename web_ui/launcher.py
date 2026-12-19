@@ -79,6 +79,12 @@ def _open_browser_when_ready(host: str, port: int, url: str, timeout: float = 45
 
 
 def main() -> None:
+    # PyInstaller windowed builds can lack the streams Uvicorn checks with isatty().
+    if sys.stdout is None:
+        sys.stdout = open(os.devnull, "w", encoding="utf-8")
+    if sys.stderr is None:
+        sys.stderr = open(os.devnull, "w", encoding="utf-8")
+
     _ensure_ssl_certs()
     if "--worker" in sys.argv:
         _run_worker()
