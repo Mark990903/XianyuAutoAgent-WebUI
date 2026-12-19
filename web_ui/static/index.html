@@ -20,28 +20,33 @@
   <div class="app-shell">
     <aside class="sidebar">
       <div class="brand">
-        <div class="brand-logo">🐟</div>
+        <svg class="brand-logo" viewBox="0 0 48 48" aria-hidden="true">
+          <rect width="48" height="48" rx="13" fill="#ffe124"/>
+          <path d="M13 24C21 5 41 10 39 25c-2 13-16 15-25 5-7 6-9 0-5-3-4-5 0-8 4-3Z" fill="currentColor"/>
+          <path d="M26 21q2-4 4-1m3-1q1-3 3-1m-6 6 4-1" stroke="#ffe124" stroke-width="1.6" fill="none" stroke-linecap="round"/>
+        </svg>
         <div>
           <div class="brand-title">XianyuAutoAgent</div>
-          <div class="brand-sub">闲鱼 AI 客服控制台</div>
+          <div class="brand-sub">闲鱼 AI 客服</div>
         </div>
       </div>
 
-      <nav class="nav">
-        <button class="nav-item active" data-tab="dashboard">
-          <span class="nav-icon">📡</span> 控制台 &amp; 日志
+      <nav class="nav" aria-label="主导航">
+        <button class="nav-item active" data-tab="dashboard" aria-current="page">
+          <svg class="icon" aria-hidden="true"><use href="/static/icons.svg#grid"/></svg>运行控制台
         </button>
         <button class="nav-item" data-tab="config">
-          <span class="nav-icon">⚙️</span> 账号与模型配置
+          <svg class="icon" aria-hidden="true"><use href="/static/icons.svg#settings"/></svg>账号与模型
         </button>
         <button class="nav-item" data-tab="prompts">
-          <span class="nav-icon">🧠</span> 专家 Skill &amp; 沙盒
+          <svg class="icon" aria-hidden="true"><use href="/static/icons.svg#box"/></svg>专家与沙盒
         </button>
         <button class="nav-item" data-tab="history">
-          <span class="nav-icon">💬</span> 历史会话记录
+          <svg class="icon" aria-hidden="true"><use href="/static/icons.svg#chat"/></svg>历史会话
         </button>
       </nav>
 
+      <img class="mascot" src="/static/fish.svg" alt="" />
       <div class="sidebar-footer">
         <div class="status-pill" id="sidebar-status">
           <span class="dot"></span>
@@ -51,7 +56,7 @@
         <div class="sidebar-version-row">
           <span id="sidebar-version">v1.0.0</span>
           <button id="btn-check-update" class="btn-link">
-            检查更新
+            检查更新 <svg class="icon" aria-hidden="true"><use href="/static/icons.svg#refresh"/></svg>
             <span id="update-badge" class="update-dot hidden"></span>
           </button>
         </div>
@@ -64,33 +69,33 @@
         <header class="page-header">
           <div>
             <h1>运行控制台</h1>
-            <p class="muted">一键托管闲鱼机器人进程，实时查看消息与状态</p>
+            <p class="muted">管理机器人运行状态，查看实时消息</p>
           </div>
           <div class="header-actions">
-            <button id="btn-start" class="btn btn-success">启动机器人</button>
-            <button id="btn-restart" class="btn btn-primary">重启</button>
-            <button id="btn-stop" class="btn btn-danger">停止</button>
+            <button id="btn-start" disabled class="btn btn-primary"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#play"/></svg>启动机器人</button>
+            <button id="btn-restart" class="btn" disabled><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#restart"/></svg>重启</button>
+            <button id="btn-stop" disabled class="btn btn-danger"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#stop"/></svg>停止</button>
           </div>
         </header>
 
         <div class="cards-grid">
           <div class="stat-card">
-            <div class="stat-label">运行状态</div>
+            <div class="stat-label"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#pulse"/></svg>运行状态</div>
             <div class="stat-value" id="stat-running">-</div>
             <div class="stat-sub" id="stat-pid">PID: -</div>
           </div>
           <div class="stat-card">
-            <div class="stat-label">在线时长</div>
+            <div class="stat-label"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#clock"/></svg>在线时长</div>
             <div class="stat-value" id="stat-uptime">00:00:00</div>
             <div class="stat-sub" id="stat-heartbeat">最近心跳: -</div>
           </div>
           <div class="stat-card">
-            <div class="stat-label">闲鱼连接</div>
+            <div class="stat-label"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#link"/></svg>闲鱼连接</div>
             <div class="stat-value" id="stat-token">等待检测</div>
             <div class="stat-sub" id="stat-env">配置状态: -</div>
           </div>
           <div class="stat-card">
-            <div class="stat-label">当前模型</div>
+            <div class="stat-label"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#layers"/></svg>当前模型</div>
             <div class="stat-value" id="stat-model">-</div>
             <div class="stat-sub" id="stat-typing">拟人延迟: -</div>
           </div>
@@ -98,17 +103,18 @@
 
         <div class="panel log-panel">
           <div class="panel-header">
-            <div class="panel-title">实时日志</div>
+            <div class="panel-title"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#terminal"/></svg>实时日志<span id="log-live" class="dot" role="status" aria-label="日志连接中"></span></div>
             <div class="log-controls">
               <label class="checkbox-label">
                 <input type="checkbox" id="chk-hide-heartbeat" checked />
-                隐藏心跳刷屏
+                隐藏心跳
               </label>
-              <input id="log-filter" type="text" class="input-sm" placeholder="筛选关键词..." />
-              <button id="btn-clear-logs" class="btn btn-ghost btn-sm">清屏</button>
+              <label class="search"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#search"/></svg><input id="log-filter" type="search" aria-label="筛选日志" placeholder="筛选关键词" /></label>
+              <button id="btn-clear-logs" class="btn btn-sm"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#clear"/></svg>清屏</button>
             </div>
           </div>
-          <div id="log-container" class="log-container"></div>
+          <div id="log-container" class="log-container" tabindex="0" aria-label="实时日志列表"></div>
+          <div id="log-empty" class="chat-empty">暂无日志</div>
         </div>
       </section>
 
@@ -116,13 +122,13 @@
       <section id="tab-config" class="tab-panel">
         <header class="page-header">
           <div>
-            <h1>账号与模型配置</h1>
-            <p class="muted">直接读写 .env 文件，支持一键检测大模型连通性</p>
+            <h1>账号与模型</h1>
+            <p class="muted">配置闲鱼账号和 AI 模型，保存并重启后生效</p>
           </div>
           <div class="header-actions">
-            <button id="btn-test-llm" class="btn btn-ghost">测试大模型 API</button>
-            <button id="btn-save-config" class="btn btn-primary">仅保存</button>
-            <button id="btn-save-restart" class="btn btn-success">保存并重启机器人</button>
+            <button id="btn-test-llm" class="btn">测试连接</button>
+            <button id="btn-save-config" class="btn">仅保存</button>
+            <button id="btn-save-restart" class="btn btn-primary">保存并重启</button>
           </div>
         </header>
 
@@ -130,55 +136,60 @@
 
         <div class="panel">
           <div class="panel-header">
-            <div class="panel-title">大模型快捷预设</div>
+            <div class="panel-title">模型预设</div>
             <div class="preset-group">
-              <button class="btn btn-ghost btn-sm preset-btn" data-url="https://dashscope.aliyuncs.com/compatible-mode/v1" data-model="qwen-max">阿里云百炼 (qwen-max)</button>
-              <button class="btn btn-ghost btn-sm preset-btn" data-url="https://dashscope.aliyuncs.com/compatible-mode/v1" data-model="qwen-plus">阿里云百炼 (qwen-plus)</button>
-              <button class="btn btn-ghost btn-sm preset-btn" data-url="https://api.deepseek.com/v1" data-model="deepseek-chat">DeepSeek</button>
-              <button class="btn btn-ghost btn-sm preset-btn" data-url="https://open.bigmodel.cn/api/paas/v4" data-model="glm-4-flash">智谱 (免费)</button>
+              <button class="btn btn-sm preset-btn" data-url="https://dashscope.aliyuncs.com/compatible-mode/v1" data-model="qwen-max">通义千问 Max</button>
+              <button class="btn btn-sm preset-btn" data-url="https://dashscope.aliyuncs.com/compatible-mode/v1" data-model="qwen-plus">通义千问 Plus</button>
+              <button class="btn btn-sm preset-btn" data-url="https://api.deepseek.com/v1" data-model="deepseek-chat">DeepSeek</button>
+              <button class="btn btn-sm preset-btn" data-url="https://open.bigmodel.cn/api/paas/v4" data-model="glm-4-flash">智谱 GLM</button>
             </div>
           </div>
 
           <div class="form-grid">
             <div class="form-group">
-              <label for="cfg-api-key">API_KEY（大模型密钥）</label>
+              <label for="cfg-api-key">API 密钥</label>
               <div class="input-with-btn">
                 <input id="cfg-api-key" type="password" placeholder="sk-..." autocomplete="off" />
-                <button type="button" class="btn btn-ghost btn-sm toggle-vis" data-target="cfg-api-key">显示</button>
+                <button type="button" class="btn btn-sm toggle-vis" data-target="cfg-api-key">显示</button>
               </div>
             </div>
 
             <div class="form-group">
-              <label for="cfg-model-name">MODEL_NAME（模型名称）</label>
+              <label for="cfg-model-name">模型名称</label>
               <input id="cfg-model-name" type="text" placeholder="qwen-max" />
             </div>
 
             <div class="form-group full-span">
-              <label for="cfg-base-url">MODEL_BASE_URL（OpenAI 兼容接口地址）</label>
+              <label for="cfg-base-url">接口地址（兼容 OpenAI）</label>
               <input id="cfg-base-url" type="text" placeholder="https://dashscope.aliyuncs.com/compatible-mode/v1" />
             </div>
 
+          </div>
+        </div>
+        <div class="panel">
+          <div class="panel-header"><div class="panel-title">账号与运行设置</div></div>
+          <div class="form-grid">
             <div class="form-group full-span">
-              <label for="cfg-cookies">COOKIES_STR（闲鱼网页端 Cookie）</label>
+              <label for="cfg-cookies">闲鱼网页版 Cookie</label>
               <textarea id="cfg-cookies" rows="4" placeholder="从闲鱼网页版 F12 -> 网络 -> Fetch/XHR 请求标头复制 Cookie 粘贴到此处"></textarea>
             </div>
 
             <div class="form-group">
-              <label for="cfg-toggle">TOGGLE_KEYWORDS（人工接管切换词）</label>
+              <label for="cfg-toggle">人工接管切换词</label>
               <input id="cfg-toggle" type="text" placeholder="。" />
               <small class="muted">在闲鱼聊天里发这个词即可暂停/恢复 AI 自动回复</small>
             </div>
 
             <div class="form-group">
-              <label for="cfg-typing">SIMULATE_HUMAN_TYPING（模拟人工打字延迟）</label>
+              <label for="cfg-typing">模拟打字延迟</label>
               <select id="cfg-typing">
-                <option value="True">开启 (True - 推荐防风控)</option>
-                <option value="False">关闭 (False - 立即回复)</option>
+                <option value="True">开启</option>
+                <option value="False">关闭，立即回复</option>
               </select>
             </div>
 
             <div class="form-group">
-              <label for="cfg-log-level">LOG_LEVEL（日志级别）</label>
+              <label for="cfg-log-level">日志级别</label>
               <select id="cfg-log-level">
                 <option value="DEBUG">DEBUG（详细）</option>
                 <option value="INFO">INFO（标准）</option>
@@ -187,7 +198,7 @@
             </div>
 
             <div class="form-group">
-              <label for="cfg-ui-pwd">WEB_UI_PASSWORD（可选：面板访问密码）</label>
+              <label for="cfg-ui-pwd">控制台访问密码（选填）</label>
               <input id="cfg-ui-pwd" type="password" placeholder="留空表示免密访问" autocomplete="off" />
               <small class="muted">局域网或公网开放时建议设置</small>
             </div>
@@ -199,8 +210,8 @@
       <section id="tab-prompts" class="tab-panel">
         <header class="page-header">
           <div>
-            <h1>专家 Skill 编辑 &amp; 模拟调试沙盒</h1>
-            <p class="muted">左侧调整专家提示词，右侧直接模拟买家提问验证路由与回复效果（不会发送真实闲鱼消息）</p>
+            <h1>专家与沙盒</h1>
+            <p class="muted">编辑专家提示词，模拟买家提问。测试消息不会发送给真实买家。</p>
           </div>
         </header>
 
@@ -215,12 +226,12 @@
               </div>
               <span class="muted" id="prompt-len">0 字</span>
             </div>
-            <textarea id="prompt-textarea" class="prompt-textarea" spellcheck="false"></textarea>
+            <textarea aria-label="专家提示词" id="prompt-textarea" class="prompt-textarea" spellcheck="false"></textarea>
             <div class="panel-footer">
-              <button id="btn-reset-prompt" class="btn btn-ghost btn-sm">恢复默认模板</button>
+              <button id="btn-reset-prompt" class="btn btn-sm">恢复默认</button>
               <div class="footer-right">
-                <button id="btn-save-prompt" class="btn btn-primary btn-sm">保存提示词</button>
-                <button id="btn-save-prompt-restart" class="btn btn-success btn-sm">保存并重启机器人</button>
+                <button id="btn-save-prompt" class="btn btn-sm">保存提示词</button>
+                <button id="btn-save-prompt-restart" class="btn btn-primary btn-sm">保存并重启</button>
               </div>
             </div>
           </div>
@@ -228,19 +239,19 @@
           <!-- Right: Sandbox -->
           <div class="panel sandbox-panel">
             <div class="panel-header">
-              <div class="panel-title">模拟买家调试沙盒</div>
+              <div class="panel-title">模拟对话</div>
               <div class="sandbox-controls">
                 <label class="checkbox-label">
                   <input type="checkbox" id="chk-use-draft" checked />
-                  使用当前未保存草稿测试
+                  使用当前草稿
                 </label>
-                <button id="btn-clear-sandbox" class="btn btn-ghost btn-sm">清空对话</button>
+                <button id="btn-clear-sandbox" class="btn btn-sm">清空对话</button>
               </div>
             </div>
 
             <div class="sandbox-fetch-bar">
               <div class="label-with-help">
-                <label for="sandbox-fetch-input">粘贴商品链接 / ID 一键拉取</label>
+                <label for="sandbox-fetch-input">商品链接或 ID</label>
                 <span class="help-tip" tabindex="0" aria-label="如何获取商品链接或ID">?
                   <span class="help-tooltip">
                     <strong>在哪里获取商品链接 / ID？</strong><br />
@@ -257,25 +268,25 @@
 
             <div class="sandbox-item-bar">
               <div class="form-group compact">
-                <label for="sandbox-item-select">已拉取 / 缓存的商品</label>
+                <label for="sandbox-item-select">已缓存商品</label>
                 <select id="sandbox-item-select">
                   <option value="">-- 手动填写商品描述 --</option>
                 </select>
               </div>
               <div class="form-group compact bargain-box">
-                <label for="sandbox-bargain">当前议价次数</label>
+                <label for="sandbox-bargain">议价次数</label>
                 <input id="sandbox-bargain" type="number" min="0" max="20" value="0" />
               </div>
             </div>
 
-            <textarea id="sandbox-item-desc" rows="2" class="sandbox-desc" placeholder="商品信息（例如：九成新无线耳机，售价300元，包装配件齐全，支持小刀）"></textarea>
+            <textarea aria-label="商品描述" id="sandbox-item-desc" rows="2" class="sandbox-desc" placeholder="商品信息（例如：九成新无线耳机，售价300元，包装配件齐全，支持小刀）"></textarea>
 
             <div id="sandbox-messages" class="chat-box">
-              <div class="chat-empty">在下方输入买家消息（例如「最低多少钱」「成色怎么样」），查看专家路由与回复效果</div>
+              <div class="chat-empty">输入买家消息，查看匹配的专家和回复</div>
             </div>
 
             <div class="sandbox-input-row">
-              <input id="sandbox-input" type="text" placeholder="模拟买家发送消息，按回车发送..." />
+              <input aria-label="模拟买家消息" id="sandbox-input" type="text" placeholder="模拟买家发送消息，按回车发送..." />
               <button id="btn-sandbox-send" class="btn btn-primary">发送测试</button>
             </div>
           </div>
@@ -286,29 +297,29 @@
       <section id="tab-history" class="tab-panel">
         <header class="page-header">
           <div>
-            <h1>历史会话记录</h1>
-            <p class="muted">只读展示 data/chat_history.db 中的买家会话，方便复盘与优化话术</p>
+            <h1>历史会话</h1>
+            <p class="muted">查看买家消息与回复记录，会话仅供查阅</p>
           </div>
           <div class="header-actions">
-            <button id="btn-refresh-history" class="btn btn-ghost">刷新列表</button>
+            <button id="btn-refresh-history" class="btn"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#refresh"/></svg>刷新列表</button>
           </div>
         </header>
 
         <div class="split-layout history-layout">
           <div class="panel chat-list-panel">
             <div class="panel-header">
-              <div class="panel-title">近期会话 (<span id="chat-count">0</span>)</div>
+              <div class="panel-title">近期会话 <span id="chat-count">0</span></div>
             </div>
             <div id="chat-list" class="chat-list"></div>
           </div>
 
           <div class="panel chat-detail-panel">
             <div class="panel-header">
-              <div class="panel-title" id="chat-detail-title">请选择左侧会话</div>
+              <div class="panel-title" id="chat-detail-title">会话详情</div>
               <div class="muted" id="chat-detail-meta"></div>
             </div>
             <div id="chat-detail-messages" class="chat-box">
-              <div class="chat-empty">点击左侧任意买家会话查看完整聊天记录</div>
+              <div class="chat-empty">选择会话查看聊天记录</div>
             </div>
           </div>
         </div>
@@ -320,7 +331,7 @@
     <div class="modal-card update-modal-card">
       <div class="panel-header">
         <h2>软件版本更新</h2>
-        <button id="btn-close-update-modal" class="btn btn-ghost btn-sm">关闭</button>
+        <button id="btn-close-update-modal" class="btn btn-sm">关闭</button>
       </div>
       <div class="update-ver-row">
         <span>当前版本：<strong id="upd-current">-</strong></span>
@@ -338,13 +349,13 @@
         <div id="upd-progress-text" class="muted">准备下载...</div>
       </div>
       <div class="panel-footer">
-        <a id="upd-release-link" href="#" target="_blank" class="btn btn-ghost btn-sm">查看 Release 页面</a>
-        <button id="btn-apply-update" class="btn btn-success btn-sm" disabled>一键更新并重启</button>
+        <a id="upd-release-link" href="#" target="_blank" class="btn btn-sm">查看 Release 页面</a>
+        <button id="btn-apply-update" class="btn btn-primary btn-sm" disabled>一键更新并重启</button>
       </div>
     </div>
   </div>
 
-  <div id="toast-container" class="toast-container"></div>
+  <div id="toast-container" role="status" class="toast-container"></div>
   <script src="/static/app.js"></script>
 </body>
 </html>

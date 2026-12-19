@@ -55,8 +55,18 @@ function formatTime(ts) {
 $$(".nav-item").forEach((btn) => {
   btn.addEventListener("click", () => {
     const tab = btn.dataset.tab;
-    $$(".nav-item").forEach((b) => b.classList.toggle("active", b === btn));
+    if (btn.classList.contains("active")) return;
+    $$(".nav-item").forEach((b) => {
+      b.classList.toggle("active", b === btn);
+      if (b === btn) b.setAttribute("aria-current", "page");
+      else b.removeAttribute("aria-current");
+    });
     $$(".tab-panel").forEach((p) => p.classList.toggle("active", p.id === `tab-${tab}`));
+    window.scrollTo(0, 0);
+    if (tab === "dashboard") {
+      const box = $("#log-container");
+      box.scrollTop = box.scrollHeight;
+    }
     if (tab === "config") loadConfig();
     if (tab === "prompts") {
       loadPrompts();
@@ -71,91 +81,126 @@ function renderStatus(data) {
   const bot = data.bot || data;
   state.botRunning = Boolean(bot.running);
   state.botStartedAt = bot.started_at || null;
+  const running = state.botRunning;
+  const label = running ? "运行中" : "已停止";
+  $("#sidebar-status").classList.toggle("online", running);
+  $("#sidebar-status").classList.toggle("offline", !running);
+  $("#sidebar-status-text").textContent = label;
+  $("#stat-running").textContent = label;
+  $("#stat-running").dataset.tone = running ? "ok" : "idle";
+  $("#stat-pid").textContent = bot.pid ? `PID ${bot.pid}` : `退出码 ${bot.last_exit_code ?? "—"}`;
+  $("#stat-heartbeat").textContent = `最近心跳 ${formatTime(bot.last_heartbeat_at)}`;
 
-  const pill = $("#sidebar-status");
-  pill.classList.toggle("online", state.botRunning);
-  pill.classList.toggle("offline", !state.botRunning);
-  $("#sidebar-status-text").textContent = state.botRunning ? "运行中" : "已停止";
-
-  $("#stat-running").textContent = state.botRunning ? "运行中" : "已停止";
-  $("#stat-running").style.color = state.botRunning ? "var(--success)" : "var(--danger)";
-  $("#stat-pid").textContent = bot.pid ? `PID: ${bot.pid}` : `退出码: ${bot.last_exit_code ?? "-"}`;
-  $("#stat-heartbeat").textContent = `最近心跳: ${formatTime(bot.last_heartbeat_at)}`;
-
-  if (bot.token_ok === true) {
-    $("#stat-token").textContent = "已连接";
-    $("#stat-token").style.color = "var(--success)";
-  } else if (bot.token_ok === false) {
-    $("#stat-token").textContent = "认证异常";
-    $("#stat-token").style.color = "var(--danger)";
+  // A stopped worker may still have its last successful token check.
+  const token = $("#stat-token");
+  if (!running || bot.token_ok == null) {
+    token.textContent = running ? "连接中" : "未启动";
+    token.dataset.tone = "idle";
   } else {
-    $("#stat-token").textContent = state.botRunning ? "连接中..." : "未启动";
-    $("#stat-token").style.color = "var(--muted)";
+    token.textContent = bot.token_ok ? "已连接" : "认证异常";
+    token.dataset.tone = bot.token_ok ? "ok" : "error";
   }
 
-  if (data.model_name) {
-    $("#stat-model").textContent = data.model_name;
-    $("#sidebar-model").textContent = `模型: ${data.model_name}`;
+  if (typeof data.model_name === "string") {
+    $("#stat-model").textContent = data.model_name || "未配置";
+    $("#stat-model").classList.toggle("long", data.model_name.length > 11);
+    $("#sidebar-model").textContent = `模型 · ${data.model_name || "未配置"}`;
   }
-  if (data.app_version) {
-    $("#sidebar-version").textContent = `v${data.app_version}`;
-  }
+  if (data.app_version) $("#sidebar-version").textContent = `v${data.app_version}`;
   if (typeof data.env_ready === "boolean") {
-    $("#stat-env").textContent = data.env_ready ? "配置已就绪" : "请先配置 Key/Cookie";
+    $("#stat-env").textContent = data.env_ready ? "配置已就绪" : "请先配置密钥和 Cookie";
   }
   if (data.simulate_human_typing !== undefined) {
-    $("#stat-typing").textContent = `拟人延迟: ${data.simulate_human_typing === "True" ? "开启" : "关闭"}`;
+    $("#stat-typing").textContent = `拟人延迟已${data.simulate_human_typing === "True" ? "开启" : "关闭"}`;
   }
 
-  $("#btn-start").disabled = state.botRunning;
-  $("#btn-stop").disabled = !state.botRunning;
+  $("#btn-start").disabled = running;
+  $("#btn-stop").disabled = !running;
+  $("#btn-restart").disabled = false;
+  $("#btn-restart").classList.toggle("btn-primary", running);
   updateUptimeDisplay();
 }
 
 function updateUptimeDisplay() {
-  if (state.botRunning && state.botStartedAt) {
-    $("#stat-uptime").textContent = formatDuration(Date.now() / 1000 - state.botStartedAt);
-  } else {
-    $("#stat-uptime").textContent = "00:00:00";
-  }
+  $("#stat-uptime").textContent = state.botRunning && state.botStartedAt
+    ? formatDuration(Date.now() / 1000 - state.botStartedAt) : "00:00:00";
+}
+
+// Keep the full text for searching and inspection, including unrecognised log formats.
+const logPrefix = /^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d(?:\.\d+)?\s*\|\s*\w+\s*\|\s*\S+:\S+:\d+ - /;
+const buyerLine = /^用户: (.*?) \(ID: [^)]+\), 商品: [^,]+, 会话: [^,]+, 消息: /;
+
+function describeLog(entry) {
+  const text = entry.text.replace(logPrefix, "");
+  if (["ERROR", "CRITICAL"].includes(entry.level)) return ["错误", "error", text];
+  if (entry.level === "WARNING") return ["警告", "warn", text];
+  if (buyerLine.test(text)) return ["买家", "buyer", text.replace(buyerLine, "$1 · ")];
+  if (text.startsWith("机器人回复:")) return ["AI 回复", "reply", text.slice("机器人回复:".length).trimStart()];
+  if (text.startsWith("卖家人工回复")) return ["卖家", "reply", text];
+  if (entry.is_heartbeat) return ["心跳", "", text];
+  if (entry.level === "DEBUG") return ["调试", "", text];
+  if (/^(模拟人工输入|从.*获取商品信息|用户 |检测到系统消息)/.test(text)) return ["运行", "", text];
+  return ["系统", "", text];
+}
+
+function textElement(tag, className, content) {
+  const el = document.createElement(tag);
+  el.className = className;
+  el.textContent = content;
+  return el;
+}
+
+function createLogRow(entry) {
+  const [label, tone, message] = describeLog(entry);
+  const row = document.createElement("details");
+  row.className = "log-line";
+  row.dataset.id = String(entry.id);
+  const summary = document.createElement("summary");
+  summary.title = "展开或收起原始日志";
+  summary.append(
+    textElement("time", "log-time", formatTime(entry.ts)),
+    textElement("span", tone ? `log-label log-${tone}` : "log-label", label),
+    textElement("span", "log-message", message)
+  );
+  row.append(summary, textElement("pre", "log-raw", entry.text));
+  return row;
+}
+
+function logFilter() {
+  const hideHb = $("#chk-hide-heartbeat").checked;
+  const keyword = $("#log-filter").value.trim().toLowerCase();
+  return entry => !(hideHb && entry.is_heartbeat) && (!keyword || entry.text.toLowerCase().includes(keyword));
 }
 
 function renderLogs() {
-  const hideHb = $("#chk-hide-heartbeat").checked;
-  const keyword = $("#log-filter").value.trim().toLowerCase();
   const box = $("#log-container");
-  const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
-
-  box.innerHTML = "";
-  const frag = document.createDocumentFragment();
-  for (const entry of state.logs) {
-    if (hideHb && entry.is_heartbeat) continue;
-    if (keyword && !entry.text.toLowerCase().includes(keyword)) continue;
-    const div = document.createElement("div");
-    div.className = `log-line level-${entry.level || "INFO"}`;
-    div.textContent = entry.text;
-    frag.appendChild(div);
-  }
-  box.appendChild(frag);
-  if (atBottom) box.scrollTop = box.scrollHeight;
+  const visible = state.logs.filter(logFilter());
+  $("#log-empty").textContent = state.logs.length ? "没有符合筛选条件的日志" : "暂无日志";
+  box.replaceChildren(...visible.map(createLogRow));
+  box.scrollTop = box.scrollHeight;
 }
 
 function appendLog(entry) {
-  state.logs.push(entry);
-  if (state.logs.length > 2000) state.logs.shift();
-
-  const hideHb = $("#chk-hide-heartbeat").checked;
-  const keyword = $("#log-filter").value.trim().toLowerCase();
-  if (hideHb && entry.is_heartbeat) return;
-  if (keyword && !entry.text.toLowerCase().includes(keyword)) return;
-
   const box = $("#log-container");
   const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
-  const div = document.createElement("div");
-  div.className = `log-line level-${entry.level || "INFO"}`;
-  div.textContent = entry.text;
-  box.appendChild(div);
+  state.logs.push(entry);
+  if (state.logs.length > 2000) {
+    const removed = state.logs.shift();
+    if (box.firstElementChild?.dataset.id === String(removed.id)) box.firstElementChild.remove();
+  }
+  if (!logFilter()(entry)) {
+    $("#log-empty").textContent = "没有符合筛选条件的日志";
+    return;
+  }
+  box.appendChild(createLogRow(entry));
   if (atBottom) box.scrollTop = box.scrollHeight;
+}
+
+function setLogConnection(online) {
+  const dot = $("#log-live");
+  dot.classList.toggle("online", online);
+  dot.title = online ? "实时日志已连接" : "日志连接中断，正在重连";
+  dot.setAttribute("aria-label", dot.title);
 }
 
 function connectLogWS() {
@@ -166,6 +211,7 @@ function connectLogWS() {
   const ws = new WebSocket(`${proto}//${location.host}/ws/logs`);
   state.ws = ws;
 
+  ws.onopen = () => setLogConnection(true);
   ws.onmessage = (ev) => {
     try {
       const msg = JSON.parse(ev.data);
@@ -174,6 +220,8 @@ function connectLogWS() {
     } catch (_) {}
   };
   ws.onclose = () => {
+    if (state.ws !== ws) return;
+    setLogConnection(false);
     setTimeout(connectLogWS, 3000);
   };
 }
@@ -221,9 +269,13 @@ $("#btn-restart").addEventListener("click", async () => {
 $("#chk-hide-heartbeat").addEventListener("change", renderLogs);
 $("#log-filter").addEventListener("input", renderLogs);
 $("#btn-clear-logs").addEventListener("click", async () => {
-  await api("/api/logs/clear", { method: "POST" });
-  state.logs = [];
-  renderLogs();
+  try {
+    await api("/api/logs/clear", { method: "POST" });
+    state.logs = [];
+    renderLogs();
+  } catch (e) {
+    toast(e.message, "err");
+  }
 });
 
 /* ---------- Config ---------- */
@@ -238,6 +290,7 @@ async function loadConfig() {
     $("#cfg-typing").value = config.SIMULATE_HUMAN_TYPING === "False" ? "False" : "True";
     $("#cfg-log-level").value = config.LOG_LEVEL || "DEBUG";
     $("#cfg-ui-pwd").value = config.WEB_UI_PASSWORD || "";
+    syncPreset();
   } catch (e) {
     toast(e.message, "err");
   }
@@ -305,10 +358,21 @@ $("#btn-test-llm").addEventListener("click", async () => {
   }
 });
 
+function syncPreset() {
+  for (const btn of $$(".preset-btn")) {
+    const active = btn.dataset.model === $("#cfg-model-name").value.trim()
+      && btn.dataset.url === $("#cfg-base-url").value.trim();
+    btn.classList.toggle("active", active);
+    btn.setAttribute("aria-pressed", String(active));
+  }
+}
+$("#cfg-model-name").addEventListener("input", syncPreset);
+$("#cfg-base-url").addEventListener("input", syncPreset);
 $$(".preset-btn").forEach((btn) => {
   btn.addEventListener("click", () => {
     $("#cfg-base-url").value = btn.dataset.url;
     $("#cfg-model-name").value = btn.dataset.model;
+    syncPreset();
     toast(`已填充 ${btn.textContent}，记得填写对应 API_KEY 并保存`);
   });
 });
@@ -332,7 +396,6 @@ async function loadPrompts() {
         state.drafts[p.key] = p.content;
       }
     }
-    renderPromptTabs();
     selectPrompt(state.activePromptKey);
   } catch (e) {
     toast(e.message, "err");
@@ -357,7 +420,7 @@ function selectPrompt(key) {
   const p = state.prompts.find((x) => x.key === key);
   if (!p) return;
   $("#prompt-title").textContent = `${p.title} (${p.filename})`;
-  $("#prompt-desc").textContent = ` — ${p.desc}`;
+  $("#prompt-desc").textContent = p.desc;
   const text = state.drafts[key] ?? p.content;
   $("#prompt-textarea").value = text;
   $("#prompt-len").textContent = `${text.length} 字`;
@@ -462,13 +525,13 @@ async function fetchItemByInput() {
 
 $("#btn-fetch-item").addEventListener("click", fetchItemByInput);
 $("#sandbox-fetch-input").addEventListener("keydown", (e) => {
-  if (e.key === "Enter") fetchItemByInput();
+  if (e.key === "Enter" && !e.isComposing) $("#btn-fetch-item").click();
 });
 
 function renderSandboxMessages() {
   const box = $("#sandbox-messages");
   if (!state.sandboxHistory.length) {
-    box.innerHTML = '<div class="chat-empty">在下方输入买家消息（例如「最低多少钱」「成色怎么样」），查看专家路由与回复效果</div>';
+    box.innerHTML = '<div class="chat-empty">输入买家消息，查看匹配的专家和回复</div>';
     return;
   }
   box.innerHTML = "";
@@ -540,7 +603,7 @@ async function sendSandboxMessage() {
 
 $("#btn-sandbox-send").addEventListener("click", sendSandboxMessage);
 $("#sandbox-input").addEventListener("keydown", (e) => {
-  if (e.key === "Enter") sendSandboxMessage();
+  if (e.key === "Enter" && !e.isComposing) $("#btn-sandbox-send").click();
 });
 $("#btn-clear-sandbox").addEventListener("click", () => {
   state.sandboxHistory = [];
@@ -560,19 +623,22 @@ async function loadChats() {
       return;
     }
     for (const c of chats) {
-      const el = document.createElement("div");
+      const el = document.createElement("button");
       el.className = "chat-list-item";
-      el.innerHTML = `
-        <div class="chat-list-top">
-          <span>会话 ${c.chat_id}</span>
-          <span>${c.msg_count} 条 · 议价 ${c.bargain_count} 次</span>
-        </div>
-        <div class="chat-list-preview">${(c.last_message || "").replace(/</g, "&lt;")}</div>
-      `;
+      const top = document.createElement("span");
+      top.className = "chat-list-top";
+      top.append(
+        textElement("span", "", `会话 ${c.chat_id}`),
+        textElement("span", "", `${c.msg_count} 条 · 议价 ${c.bargain_count} 次`)
+      );
+      el.append(top, textElement("span", "chat-list-preview", c.last_message || ""));
       el.addEventListener("click", () => {
         $$(".chat-list-item").forEach((x) => x.classList.remove("active"));
         el.classList.add("active");
         loadChatDetail(c);
+        if (window.matchMedia("(max-width: 720px)").matches) {
+          $(".chat-detail-panel").scrollIntoView({ block: "nearest" });
+        }
       });
       list.appendChild(el);
     }
@@ -727,6 +793,9 @@ $("#btn-apply-update").addEventListener("click", async () => {
 });
 
 /* ---------- Auth ---------- */
+$("#auth-password-input").addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && !e.isComposing) $("#auth-submit-btn").click();
+});
 $("#auth-submit-btn").addEventListener("click", async () => {
   const pwd = $("#auth-password-input").value;
   try {
