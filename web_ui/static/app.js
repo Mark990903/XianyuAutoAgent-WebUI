@@ -139,8 +139,11 @@ const buyerLine = /^用户: (.*?) \(ID: [^)]+\), 商品: [^,]+, 会话: [^,]+, �
 
 function describeLog(entry) {
   const text = entry.text.replace(logPrefix, "");
+  if (text.includes("尚未录入「我的商品」")) {
+    return ["未录入", "warn", text];
+  }
   if (text.includes("RGV587_ERROR") || text.includes("获取商品信息失败")) {
-    return ["需录入", "warn", "闲鱼限制自动读取该商品详情，请到「我的商品」手动录入后即可自动回复"];
+    return ["需录入", "warn", "商品尚未录入「我的商品」，已跳过自动回复（录入后立即生效）"];
   }
   if (["ERROR", "CRITICAL"].includes(entry.level)) return ["错误", "error", text];
   if (entry.level === "WARNING") return ["警告", "warn", text];
@@ -181,6 +184,7 @@ function logFilter() {
   return (entry) => {
     if (entry.is_heartbeat) return false;
     if (entry.level === "DEBUG") return false;
+    if (entry.text.includes("unregistered_item_skipped")) return false;
     if (keyword && !entry.text.toLowerCase().includes(keyword)) return false;
     return true;
   };

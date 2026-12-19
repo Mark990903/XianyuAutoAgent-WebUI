@@ -110,7 +110,7 @@ class BotRunner:
     def _build_command(self) -> List[str]:
         if is_frozen():
             return [sys.executable, "--worker"]
-        return [sys.executable, "-u", str(get_app_dir() / "main.py")]
+        return [sys.executable, "-u", str(get_app_dir() / "web_ui" / "launcher.py"), "--worker"]
 
     def start(self) -> Dict[str, Any]:
         with self._lock:

@@ -29,6 +29,23 @@ def _ensure_ssl_certs() -> None:
         pass
 
 
+def _install_registered_items_only_guard() -> None:
+    """Safely skip unregistered items without calling Xianyu's anti-bot detail API."""
+    try:
+        from loguru import logger
+        import XianyuApis  # type: ignore
+
+        def _skip_unregistered_item(self, item_id, retry_count=0):
+            logger.warning(
+                f"商品 {item_id} 尚未录入「我的商品」，为避免触发闲鱼风控已跳过自动回复（录入后立即生效）"
+            )
+            return {"error": "unregistered_item_skipped"}
+
+        XianyuApis.XianyuApis.get_item_info = _skip_unregistered_item
+    except Exception:
+        pass
+
+
 def _run_worker() -> None:
     """Run upstream main.py directly as a subprocess worker (for frozen .exe mode)."""
     _ensure_ssl_certs()
@@ -39,6 +56,7 @@ def _run_worker() -> None:
     for p in (str(app_dir), str(bundle_dir)):
         if p not in sys.path:
             sys.path.insert(0, p)
+    _install_registered_items_only_guard()
     runpy.run_module("main", run_name="__main__")
 
 
