@@ -6,6 +6,9 @@ const state = {
   sandboxHistory: [],
   cachedItems: [],
   ws: null,
+  wsFailCount: 0,
+  appExited: false,
+  updating: false,
   uptimeTimer: null,
   botStartedAt: null,
   botRunning: false,
@@ -229,7 +232,10 @@ function connectLogWS() {
   const ws = new WebSocket(`${proto}//${location.host}/ws/logs`);
   state.ws = ws;
 
-  ws.onopen = () => setLogConnection(true);
+  ws.onopen = () => {
+    state.wsFailCount = 0;
+    setLogConnection(true);
+  };
   ws.onmessage = (ev) => {
     try {
       const msg = JSON.parse(ev.data);
@@ -238,10 +244,22 @@ function connectLogWS() {
       if (msg.type === "app_shutdown") showAppExitedPage();
     } catch (_) {}
   };
-  ws.onclose = () => {
+  ws.onclose = async () => {
     if (state.ws !== ws || state.appExited) return;
     setLogConnection(false);
-    setTimeout(connectLogWS, 3000);
+    if (state.updating) return;
+    state.wsFailCount += 1;
+    if (state.wsFailCount >= 2) {
+      try {
+        const res = await fetch("/api/status", { cache: "no-store" });
+        if (!res.ok) throw new Error("down");
+        state.wsFailCount = 0;
+      } catch (_) {
+        showAppExitedPage();
+        return;
+      }
+    }
+    setTimeout(connectLogWS, 1800);
   };
 }
 
@@ -920,6 +938,7 @@ function pollUpdateProgress() {
 }
 
 function waitForServerReconnect() {
+  state.updating = true;
   $("#upd-progress-bar").style.width = "100%";
   $("#upd-progress-text").textContent = "正在重启新版本，完成后将自动刷新页面...";
   let tries = 0;
@@ -946,8 +965,18 @@ function showAppExitedPage() {
   if (state.ws) {
     try { state.ws.close(); } catch (_) {}
   }
-  document.body.innerHTML = '<div style="display:flex;align-items:center;justify-content:center;height:100vh;font-family:-apple-system,BlinkMacSystemFont,sans-serif;color:#333;background:#f7f7f4;flex-direction:column;gap:10px;text-align:center;padding:24px;"><h2 style="margin:0;">闲鱼助手已安全退出</h2><p style="margin:0;color:#666;">后台机器人已停止，你可以关闭此浏览器标签页；下次启动程序后即可继续使用。</p></div>';
+  document.body.innerHTML = '<div style="display:flex;align-items:center;justify-content:center;height:100vh;font-family:-apple-system,BlinkMacSystemFont,sans-serif;color:#333;background:#f7f7f4;flex-direction:column;gap:12px;text-align:center;padding:24px;"><h2 style="margin:0;">闲鱼助手已安全退出</h2><p style="margin:0;color:#666;">后台机器人已停止，你可以关闭此浏览器标签页；重新启动程序后可点击下方按钮恢复连接。</p><button onclick="location.reload()" style="margin-top:6px;padding:9px 20px;border-radius:10px;border:1px solid #d8d8d0;background:#fff;color:#1e1e1a;font-size:14px;font-weight:600;cursor:pointer;">重新连接</button></div>';
 }
+
+document.addEventListener("visibilitychange", async () => {
+  if (document.visibilityState !== "visible" || state.appExited || state.updating) return;
+  try {
+    const res = await fetch("/api/status", { cache: "no-store" });
+    if (!res.ok) showAppExitedPage();
+  } catch (_) {
+    showAppExitedPage();
+  }
+});
 
 $("#btn-check-update").addEventListener("click", () => checkForUpdate(true));
 $("#btn-quit-app").addEventListener("click", async () => {

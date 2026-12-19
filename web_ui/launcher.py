@@ -128,7 +128,7 @@ def main() -> None:
     def _shutdown_all() -> None:
         try:
             runner.notify_app_shutdown()
-            time.sleep(0.25)
+            time.sleep(0.5)
         except Exception:
             pass
         try:
