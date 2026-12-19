@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import platform
 import re
 import shutil
 import sqlite3
@@ -27,6 +28,7 @@ from web_ui.paths import (
     get_env_path,
     get_prompts_dir,
     get_static_dir,
+    is_frozen,
 )
 from web_ui.sandbox import simulate_chat
 from web_ui.updater import AppUpdater
@@ -246,6 +248,34 @@ def get_logs(hide_heartbeat: bool = Query(True), limit: int = Query(300, ge=1, l
 def clear_logs():
     runner.clear_logs()
     return {"ok": True}
+
+
+def _redact_secrets(text: str) -> str:
+    text = re.sub(r"sk-[A-Za-z0-9._-]{10,}", "sk-***REDACTED***", text)
+    text = re.sub(r"(cookie2|sgcookie|_m_h5_tk|unb)=[^;\s'\"]+", r"\1=***", text, flags=re.I)
+    return text
+
+
+@app.get("/api/diagnostics")
+def export_diagnostics():
+    cfg = _read_env_dict()
+    st = runner.status()
+    recent = runner.recent_logs(hide_heartbeat=True, limit=40)
+    lines = [
+        "=== XianyuAutoAgent 诊断报告 ===",
+        f"版本: v{APP_VERSION} ({'独立版' if is_frozen() else '源码/Docker'})",
+        f"系统: {platform.system()} {platform.release()} ({platform.machine()})",
+        f"模型: {cfg.get('MODEL_NAME', '-')} | 接口: {cfg.get('MODEL_BASE_URL', '-')}",
+        f"配置就绪: {'是' if _is_env_ready(cfg) else '否'} | 拟人延迟: {cfg.get('SIMULATE_HUMAN_TYPING', 'True')}",
+        f"运行状态: {'运行中' if st['running'] else '已停止'} | 闲鱼连接: {st['token_ok']} | 退出码: {st['last_exit_code']}",
+    ]
+    if st.get("last_error"):
+        lines.append(f"最近错误: {_redact_secrets(str(st['last_error']))}")
+    lines.append("")
+    lines.append("--- 最近关键日志 (已自动脱敏) ---")
+    for entry in recent:
+        lines.append(_redact_secrets(entry.get("text", "")))
+    return {"report": "\n".join(lines)}
 
 
 @app.websocket("/ws/logs")
@@ -557,7 +587,8 @@ def list_chats():
             ) AS last_message,
             COALESCE(b.count, 0) AS bargain_count,
             i.price AS item_price,
-            i.description AS item_desc
+            i.description AS item_desc,
+            i.data AS item_data
         FROM messages m
         LEFT JOIN chat_bargain_counts b ON b.chat_id = m.chat_id
         LEFT JOIN items i ON i.item_id = m.item_id
@@ -567,6 +598,16 @@ def list_chats():
         LIMIT 100
         """
     )
+    for r in rows:
+        title = ""
+        try:
+            parsed = json.loads(r.pop("item_data", None) or "{}")
+            title = parsed.get("title") or (parsed.get("desc") or "")[:24]
+        except Exception:
+            pass
+        if not title and r.get("item_desc"):
+            title = str(r["item_desc"])[:24]
+        r["item_title"] = title or f"商品 {r['item_id']}"
     return {"chats": rows}
 
 

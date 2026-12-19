@@ -82,12 +82,12 @@
           <div class="stat-card">
             <div class="stat-label"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#pulse"/></svg>运行状态</div>
             <div class="stat-value" id="stat-running">-</div>
-            <div class="stat-sub" id="stat-pid">PID: -</div>
+            <div class="stat-sub" id="stat-pid">等待启动</div>
           </div>
           <div class="stat-card">
             <div class="stat-label"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#clock"/></svg>在线时长</div>
             <div class="stat-value" id="stat-uptime">00:00:00</div>
-            <div class="stat-sub" id="stat-heartbeat">最近心跳: -</div>
+            <div class="stat-sub" id="stat-heartbeat">状态正常</div>
           </div>
           <div class="stat-card">
             <div class="stat-label"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#link"/></svg>闲鱼连接</div>
@@ -103,18 +103,15 @@
 
         <div class="panel log-panel">
           <div class="panel-header">
-            <div class="panel-title"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#terminal"/></svg>实时日志<span id="log-live" class="dot" role="status" aria-label="日志连接中"></span></div>
+            <div class="panel-title"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#terminal"/></svg>运行动态<span id="log-live" class="dot" role="status" aria-label="连接中"></span></div>
             <div class="log-controls">
-              <label class="checkbox-label">
-                <input type="checkbox" id="chk-hide-heartbeat" checked />
-                隐藏心跳
-              </label>
-              <label class="search"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#search"/></svg><input id="log-filter" type="search" aria-label="筛选日志" placeholder="筛选关键词" /></label>
+              <label class="search"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#search"/></svg><input id="log-filter" type="search" aria-label="筛选记录" placeholder="筛选关键词" /></label>
+              <button id="btn-copy-diag" class="btn btn-sm" title="复制脱敏后的排查报告发送给开发者">复制诊断信息</button>
               <button id="btn-clear-logs" class="btn btn-sm"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#clear"/></svg>清屏</button>
             </div>
           </div>
-          <div id="log-container" class="log-container" tabindex="0" aria-label="实时日志列表"></div>
-          <div id="log-empty" class="chat-empty">暂无日志</div>
+          <div id="log-container" class="log-container" tabindex="0" aria-label="运行动态列表"></div>
+          <div id="log-empty" class="chat-empty">暂无消息记录</div>
         </div>
       </section>
 
@@ -146,32 +143,31 @@
           </div>
 
           <div class="form-grid">
-            <div class="form-group">
+            <div class="form-group full-span">
               <label for="cfg-api-key">API 密钥</label>
               <div class="input-with-btn">
-                <input id="cfg-api-key" type="password" placeholder="sk-..." autocomplete="off" />
+                <input id="cfg-api-key" type="password" placeholder="粘贴对应平台的大模型 API 密钥（如 sk-...）" autocomplete="off" />
                 <button type="button" class="btn btn-sm toggle-vis" data-target="cfg-api-key">显示</button>
               </div>
             </div>
-
-            <div class="form-group">
-              <label for="cfg-model-name">模型名称</label>
-              <input id="cfg-model-name" type="text" placeholder="qwen-max" />
-            </div>
-
-            <div class="form-group full-span">
-              <label for="cfg-base-url">接口地址（兼容 OpenAI）</label>
-              <input id="cfg-base-url" type="text" placeholder="https://dashscope.aliyuncs.com/compatible-mode/v1" />
-            </div>
-
           </div>
         </div>
         <div class="panel">
-          <div class="panel-header"><div class="panel-title">账号与运行设置</div></div>
+          <div class="panel-header"><div class="panel-title">闲鱼账号设置</div></div>
           <div class="form-grid">
             <div class="form-group full-span">
-              <label for="cfg-cookies">闲鱼网页版 Cookie</label>
-              <textarea id="cfg-cookies" rows="4" placeholder="从闲鱼网页版 F12 -> 网络 -> Fetch/XHR 请求标头复制 Cookie 粘贴到此处"></textarea>
+              <div class="label-with-help">
+                <label for="cfg-cookies">闲鱼网页版 Cookie</label>
+                <span class="help-tip" tabindex="0" aria-label="如何获取闲鱼 Cookie">?
+                  <span class="help-tooltip">
+                    <strong>如何获取闲鱼 Cookie？</strong><br />
+                    1. 电脑浏览器打开 <code>www.goofish.com</code> 并扫码登录闲鱼。<br />
+                    2. 按 <b>F12</b> 打开开发者工具 → 切到「网络 (Network)」→ 点「Fetch/XHR」。<br />
+                    3. 刷新页面，任点一条请求 → 下拉找到「请求标头 (Request Headers)」→ 右键复制 <b>Cookie</b> 的值粘贴到这里即可。
+                  </span>
+                </span>
+              </div>
+              <textarea id="cfg-cookies" rows="4" placeholder="粘贴从闲鱼网页版复制的 Cookie"></textarea>
             </div>
 
             <div class="form-group">
@@ -183,26 +179,32 @@
             <div class="form-group">
               <label for="cfg-typing">模拟打字延迟</label>
               <select id="cfg-typing">
-                <option value="True">开启</option>
+                <option value="True">开启（推荐）</option>
                 <option value="False">关闭，立即回复</option>
               </select>
             </div>
-
-            <div class="form-group">
-              <label for="cfg-log-level">日志级别</label>
-              <select id="cfg-log-level">
-                <option value="DEBUG">DEBUG（详细）</option>
-                <option value="INFO">INFO（标准）</option>
-                <option value="WARNING">WARNING（仅警告与错误）</option>
-              </select>
-            </div>
-
-            <div class="form-group">
-              <label for="cfg-ui-pwd">控制台访问密码（选填）</label>
-              <input id="cfg-ui-pwd" type="password" placeholder="留空表示免密访问" autocomplete="off" />
-              <small class="muted">局域网或公网开放时建议设置</small>
-            </div>
           </div>
+
+          <details class="advanced-box">
+            <summary class="advanced-summary">高级设置（自定义模型接口 / 面板访问密码）</summary>
+            <div class="form-grid advanced-grid">
+              <div class="form-group">
+                <label for="cfg-model-name">模型名称</label>
+                <input id="cfg-model-name" type="text" placeholder="qwen-max" />
+              </div>
+
+              <div class="form-group">
+                <label for="cfg-ui-pwd">控制台访问密码（选填）</label>
+                <input id="cfg-ui-pwd" type="password" placeholder="留空表示免密访问" autocomplete="off" />
+                <small class="muted">局域网或远程访问时建议设置</small>
+              </div>
+
+              <div class="form-group full-span">
+                <label for="cfg-base-url">接口地址（兼容 OpenAI）</label>
+                <input id="cfg-base-url" type="text" placeholder="https://dashscope.aliyuncs.com/compatible-mode/v1" />
+              </div>
+            </div>
+          </details>
         </div>
       </section>
 
@@ -241,10 +243,19 @@
             <div class="panel-header">
               <div class="panel-title">模拟对话</div>
               <div class="sandbox-controls">
-                <label class="checkbox-label">
-                  <input type="checkbox" id="chk-use-draft" checked />
-                  使用当前草稿
-                </label>
+                <div class="checkbox-with-help">
+                  <label class="checkbox-label">
+                    <input type="checkbox" id="chk-use-draft" checked />
+                    使用当前草稿
+                  </label>
+                  <span class="help-tip help-tip-right" tabindex="0" aria-label="什么是使用当前草稿">?
+                    <span class="help-tooltip">
+                      <strong>什么是「使用当前草稿」？</strong><br />
+                      • <b>勾选（默认）</b>：直接用左侧刚改完、还未保存的提示词来测试回复，不会影响线上正在运行的机器人。<br />
+                      • <b>取消勾选</b>：忽略左侧未保存的修改，使用已保存的正式提示词来回复，方便对比改前/改后效果。
+                    </span>
+                  </span>
+                </div>
                 <button id="btn-clear-sandbox" class="btn btn-sm">清空对话</button>
               </div>
             </div>

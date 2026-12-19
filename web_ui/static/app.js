@@ -88,8 +88,14 @@ function renderStatus(data) {
   $("#sidebar-status-text").textContent = label;
   $("#stat-running").textContent = label;
   $("#stat-running").dataset.tone = running ? "ok" : "idle";
-  $("#stat-pid").textContent = bot.pid ? `PID ${bot.pid}` : `退出码 ${bot.last_exit_code ?? "—"}`;
-  $("#stat-heartbeat").textContent = `最近心跳 ${formatTime(bot.last_heartbeat_at)}`;
+  $("#stat-pid").textContent = running
+    ? "自动值守中"
+    : (bot.last_exit_code && bot.last_exit_code !== 0
+      ? "上次异常中断，可复制诊断信息排查"
+      : "当前未运行");
+  $("#stat-heartbeat").textContent = bot.last_heartbeat_at
+    ? `最近通讯 ${formatTime(bot.last_heartbeat_at)}`
+    : (running ? "等待闲鱼响应" : "未连接");
 
   // A stopped worker may still have its last successful token check.
   const token = $("#stat-token");
@@ -167,9 +173,13 @@ function createLogRow(entry) {
 }
 
 function logFilter() {
-  const hideHb = $("#chk-hide-heartbeat").checked;
   const keyword = $("#log-filter").value.trim().toLowerCase();
-  return entry => !(hideHb && entry.is_heartbeat) && (!keyword || entry.text.toLowerCase().includes(keyword));
+  return (entry) => {
+    if (entry.is_heartbeat) return false;
+    if (entry.level === "DEBUG") return false;
+    if (keyword && !entry.text.toLowerCase().includes(keyword)) return false;
+    return true;
+  };
 }
 
 function renderLogs() {
@@ -266,8 +276,25 @@ $("#btn-restart").addEventListener("click", async () => {
   }
 });
 
-$("#chk-hide-heartbeat").addEventListener("change", renderLogs);
 $("#log-filter").addEventListener("input", renderLogs);
+$("#btn-copy-diag").addEventListener("click", async () => {
+  try {
+    const { report } = await api("/api/diagnostics");
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(report);
+    } else {
+      const ta = document.createElement("textarea");
+      ta.value = report;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand("copy");
+      ta.remove();
+    }
+    toast("已复制脱敏诊断报告，可直接发送给开发者排查");
+  } catch (e) {
+    toast(e.message, "err");
+  }
+});
 $("#btn-clear-logs").addEventListener("click", async () => {
   try {
     await api("/api/logs/clear", { method: "POST" });
@@ -288,7 +315,6 @@ async function loadConfig() {
     $("#cfg-cookies").value = config.COOKIES_STR || "";
     $("#cfg-toggle").value = config.TOGGLE_KEYWORDS || "。";
     $("#cfg-typing").value = config.SIMULATE_HUMAN_TYPING === "False" ? "False" : "True";
-    $("#cfg-log-level").value = config.LOG_LEVEL || "DEBUG";
     $("#cfg-ui-pwd").value = config.WEB_UI_PASSWORD || "";
     syncPreset();
   } catch (e) {
@@ -304,7 +330,6 @@ function collectConfig(restart) {
     COOKIES_STR: $("#cfg-cookies").value.replace(/[\r\n]+/g, "").trim(),
     TOGGLE_KEYWORDS: $("#cfg-toggle").value.trim(),
     SIMULATE_HUMAN_TYPING: $("#cfg-typing").value,
-    LOG_LEVEL: $("#cfg-log-level").value,
     WEB_UI_PASSWORD: $("#cfg-ui-pwd").value.trim(),
     restart,
   };
@@ -419,7 +444,7 @@ function selectPrompt(key) {
   renderPromptTabs();
   const p = state.prompts.find((x) => x.key === key);
   if (!p) return;
-  $("#prompt-title").textContent = `${p.title} (${p.filename})`;
+  $("#prompt-title").textContent = p.title;
   $("#prompt-desc").textContent = p.desc;
   const text = state.drafts[key] ?? p.content;
   $("#prompt-textarea").value = text;
@@ -528,6 +553,13 @@ $("#sandbox-fetch-input").addEventListener("keydown", (e) => {
   if (e.key === "Enter" && !e.isComposing) $("#btn-fetch-item").click();
 });
 
+const INTENT_LABELS = {
+  price: "议价专家",
+  tech: "技术专家",
+  default: "默认客服",
+  no_reply: "无需回复",
+};
+
 function renderSandboxMessages() {
   const box = $("#sandbox-messages");
   if (!state.sandboxHistory.length) {
@@ -544,10 +576,11 @@ function renderSandboxMessages() {
       meta.className = "msg-meta";
       const badge = document.createElement("span");
       badge.className = `intent-badge ${m.meta.intent}`;
-      badge.textContent = `专家: ${m.meta.intent}`;
+      badge.textContent = `命中：${INTENT_LABELS[m.meta.intent] || m.meta.intent}`;
       meta.appendChild(badge);
+      const sec = ((m.meta.elapsed_ms || 0) / 1000).toFixed(1);
       const info = document.createElement("span");
-      info.textContent = `耗时 ${m.meta.elapsed_ms}ms · ${m.meta.model}`;
+      info.textContent = `耗时 ${sec} 秒`;
       meta.appendChild(info);
       div.appendChild(meta);
     }
@@ -628,7 +661,7 @@ async function loadChats() {
       const top = document.createElement("span");
       top.className = "chat-list-top";
       top.append(
-        textElement("span", "", `会话 ${c.chat_id}`),
+        textElement("span", "", c.item_title || `商品 ${c.item_id}`),
         textElement("span", "", `${c.msg_count} 条 · 议价 ${c.bargain_count} 次`)
       );
       el.append(top, textElement("span", "chat-list-preview", c.last_message || ""));
@@ -647,8 +680,14 @@ async function loadChats() {
   }
 }
 
+function formatShortTime(tsStr) {
+  if (!tsStr) return "";
+  const m = String(tsStr).match(/(\d\d:\d\d)/);
+  return m ? m[1] : tsStr;
+}
+
 async function loadChatDetail(chat) {
-  $("#chat-detail-title").textContent = `会话 ${chat.chat_id}（商品 ${chat.item_id}）`;
+  $("#chat-detail-title").textContent = chat.item_title || `商品 ${chat.item_id}`;
   $("#chat-detail-meta").textContent = `售价 ¥${chat.item_price ?? "-"} · 议价 ${chat.bargain_count} 次`;
   const box = $("#chat-detail-messages");
   box.innerHTML = '<div class="chat-empty">加载中...</div>';
@@ -665,7 +704,8 @@ async function loadChatDetail(chat) {
       div.textContent = m.content;
       const meta = document.createElement("div");
       meta.className = "msg-meta";
-      meta.textContent = `${m.role === "assistant" ? "AI/卖家" : "买家"} · ${m.timestamp || ""}`;
+      const t = formatShortTime(m.timestamp);
+      meta.textContent = `${m.role === "assistant" ? "AI 回复" : "买家"}${t ? " · " + t : ""}`;
       div.appendChild(meta);
       box.appendChild(div);
     }
