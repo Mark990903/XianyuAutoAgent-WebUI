@@ -60,7 +60,7 @@ def _run_worker() -> None:
     runpy.run_module("main", run_name="__main__")
 
 
-def _open_browser_when_ready(host: str, port: int, url: str, timeout: float = 20.0) -> None:
+def _open_browser_when_ready(host: str, port: int, url: str, timeout: float = 45.0) -> None:
     """Wait until the local HTTP port is actually accepting connections before opening browser."""
     import socket
 

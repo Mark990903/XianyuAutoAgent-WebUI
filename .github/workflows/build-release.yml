@@ -35,7 +35,7 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path release_pkg | Out-Null
-          Copy-Item dist/XianyuAutoAgent.exe release_pkg/
+          Copy-Item -Recurse -Force dist/XianyuAutoAgent/* release_pkg/
           Copy-Item .env.example release_pkg/
           Compress-Archive -Path release_pkg/* -DestinationPath XianyuAutoAgent-Windows-x64.zip -Force
 
@@ -69,15 +69,10 @@ jobs:
       - name: Package macOS ZIP
         run: |
           mkdir -p release_pkg
-          cp dist/XianyuAutoAgent release_pkg/
+          cp -R dist/XianyuAutoAgent/* release_pkg/
           cp .env.example release_pkg/
-          cat <<'EOF' > release_pkg/启动闲鱼助手.command
-          #!/bin/bash
-          cd "$(dirname "$0")"
-          chmod +x ./XianyuAutoAgent
-          nohup ./XianyuAutoAgent >/dev/null 2>&1 &
-          EOF
-          chmod +x release_pkg/XianyuAutoAgent release_pkg/启动闲鱼助手.command
+          chmod +x release_pkg/XianyuAutoAgent
+          python web_ui/packaging/make_macos_launcher.py release_pkg
           (cd release_pkg && zip -r ../XianyuAutoAgent-macOS-arm64.zip .)
 
       - name: Upload macOS artifact

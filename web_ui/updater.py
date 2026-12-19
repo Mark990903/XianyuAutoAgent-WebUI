@@ -209,22 +209,24 @@ class AppUpdater:
             _, exe_name = _expected_asset_name()
             app_dir = get_app_dir()
             current_exe = Path(sys.executable).resolve()
-            staged_exe = app_dir / f"{exe_name}.new"
+            staging_dir = app_dir / "_update_staging"
+            if staging_dir.exists():
+                import shutil
+                shutil.rmtree(staging_dir, ignore_errors=True)
+            staging_dir.mkdir(parents=True, exist_ok=True)
 
             with zipfile.ZipFile(zip_path, "r") as zf:
-                member = None
-                for name in zf.namelist():
-                    if Path(name).name == exe_name:
-                        member = name
-                        break
-                if not member:
+                zf.extractall(staging_dir)
+
+            # Locate extracted executable (supports both root-level and nested single folder)
+            staged_exe = staging_dir / exe_name
+            staged_root = staging_dir
+            if not staged_exe.exists():
+                matches = list(staging_dir.rglob(exe_name))
+                if not matches:
                     raise RuntimeError(f"压缩包内未找到可执行文件 {exe_name}")
-                with zf.open(member, "r") as src, open(staged_exe, "wb") as dst:
-                    while True:
-                        buf = src.read(65536)
-                        if not buf:
-                            break
-                        dst.write(buf)
+                staged_exe = matches[0]
+                staged_root = staged_exe.parent
 
             if os.name != "nt":
                 staged_exe.chmod(staged_exe.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
@@ -241,7 +243,7 @@ class AppUpdater:
             except Exception:
                 pass
 
-            self._spawn_replace_and_restart(current_exe, staged_exe, app_dir)
+            self._spawn_replace_and_restart(current_exe, staged_root, staging_dir, app_dir)
 
             # Give HTTP clients a moment to read the 'restarting' state before exiting
             time.sleep(1.2)
@@ -249,13 +251,23 @@ class AppUpdater:
         except Exception as exc:
             self._set_state(stage="error", error=str(exc), message=f"更新失败: {exc}")
 
-    def _spawn_replace_and_restart(self, current_exe: Path, staged_exe: Path, app_dir: Path) -> None:
+    def _spawn_replace_and_restart(
+        self,
+        current_exe: Path,
+        staged_root: Path,
+        staging_dir: Path,
+        app_dir: Path,
+    ) -> None:
         args = [a for a in sys.argv[1:] if a != "--worker"]
         if "--no-browser" not in args:
             args.append("--no-browser")
 
-        # Critical for PyInstaller onefile self-restart: prevent child from reusing
-        # the exiting parent's temporary _MEI directory.
+        _, exe_name = _expected_asset_name()
+        staged_exe = staged_root / exe_name
+        staged_internal = staged_root / "_internal"
+        target_internal = app_dir / "_internal"
+
+        # Critical for PyInstaller self-restart: prevent child from reusing old env.
         clean_env = os.environ.copy()
         clean_env["PYINSTALLER_RESET_ENVIRONMENT"] = "1"
         clean_env.pop("_MEIPASS2", None)
@@ -263,12 +275,20 @@ class AppUpdater:
         if os.name == "nt":
             bat_path = app_dir / "_apply_update.bat"
             arg_str = " ".join(f'"{a}"' for a in args)
+            internal_cmd = ""
+            if staged_internal.exists():
+                internal_cmd = (
+                    f'if exist "{target_internal}" rmdir /s /q "{target_internal}"\r\n'
+                    f'move /y "{staged_internal}" "{target_internal}" >nul\r\n'
+                )
             bat_content = (
                 "@echo off\r\n"
                 "set PYINSTALLER_RESET_ENVIRONMENT=1\r\n"
                 "set _MEIPASS2=\r\n"
                 "timeout /t 2 /nobreak >nul\r\n"
+                f"{internal_cmd}"
                 f'move /y "{staged_exe}" "{current_exe}" >nul\r\n'
+                f'if exist "{staging_dir}" rmdir /s /q "{staging_dir}"\r\n'
                 f'start "" "{current_exe}" {arg_str}\r\n'
                 'del "%~f0"\r\n'
             )
@@ -284,15 +304,25 @@ class AppUpdater:
         else:
             sh_path = app_dir / "_apply_update.sh"
             arg_str = " ".join(f'"{a}"' for a in args)
+            staged_launcher = staged_root / "启动闲鱼助手.app"
+            target_launcher = app_dir / "启动闲鱼助手.app"
+            extra_cmds = []
+            if staged_internal.exists():
+                extra_cmds.append(f'rm -rf "{target_internal}" && mv -f "{staged_internal}" "{target_internal}"')
+            if staged_launcher.exists():
+                extra_cmds.append(f'rm -rf "{target_launcher}" && mv -f "{staged_launcher}" "{target_launcher}"')
+            extra_block = "\n".join(extra_cmds)
             sh_content = (
                 "#!/bin/bash\n"
                 "export PYINSTALLER_RESET_ENVIRONMENT=1\n"
                 "unset _MEIPASS2\n"
                 "sleep 2\n"
+                f"{extra_block}\n"
                 f'rm -f "{current_exe}"\n'
                 f'mv -f "{staged_exe}" "{current_exe}"\n'
+                f'rm -rf "{staging_dir}"\n'
                 f'chmod +x "{current_exe}"\n'
-                f'xattr -d com.apple.quarantine "{current_exe}" 2>/dev/null || true\n'
+                f'xattr -cr "{app_dir}" 2>/dev/null || true\n'
                 f'codesign --force --sign - "{current_exe}" 2>/dev/null || true\n'
                 f'nohup "{current_exe}" {arg_str} >"{app_dir}/update_restart.log" 2>&1 &\n'
                 'rm -f "$0"\n'
