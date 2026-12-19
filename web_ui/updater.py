@@ -254,11 +254,19 @@ class AppUpdater:
         if "--no-browser" not in args:
             args.append("--no-browser")
 
+        # Critical for PyInstaller onefile self-restart: prevent child from reusing
+        # the exiting parent's temporary _MEI directory.
+        clean_env = os.environ.copy()
+        clean_env["PYINSTALLER_RESET_ENVIRONMENT"] = "1"
+        clean_env.pop("_MEIPASS2", None)
+
         if os.name == "nt":
             bat_path = app_dir / "_apply_update.bat"
             arg_str = " ".join(f'"{a}"' for a in args)
             bat_content = (
                 "@echo off\r\n"
+                "set PYINSTALLER_RESET_ENVIRONMENT=1\r\n"
+                "set _MEIPASS2=\r\n"
                 "timeout /t 2 /nobreak >nul\r\n"
                 f'move /y "{staged_exe}" "{current_exe}" >nul\r\n'
                 f'start "" "{current_exe}" {arg_str}\r\n'
@@ -269,6 +277,7 @@ class AppUpdater:
             subprocess.Popen(
                 ["cmd.exe", "/c", str(bat_path)],
                 cwd=str(app_dir),
+                env=clean_env,
                 creationflags=flags,
                 close_fds=True,
             )
@@ -277,11 +286,15 @@ class AppUpdater:
             arg_str = " ".join(f'"{a}"' for a in args)
             sh_content = (
                 "#!/bin/bash\n"
+                "export PYINSTALLER_RESET_ENVIRONMENT=1\n"
+                "unset _MEIPASS2\n"
                 "sleep 2\n"
+                f'rm -f "{current_exe}"\n'
                 f'mv -f "{staged_exe}" "{current_exe}"\n'
                 f'chmod +x "{current_exe}"\n'
                 f'xattr -d com.apple.quarantine "{current_exe}" 2>/dev/null || true\n'
-                f'nohup "{current_exe}" {arg_str} >/dev/null 2>&1 &\n'
+                f'codesign --force --sign - "{current_exe}" 2>/dev/null || true\n'
+                f'nohup "{current_exe}" {arg_str} >"{app_dir}/update_restart.log" 2>&1 &\n'
                 'rm -f "$0"\n'
             )
             sh_path.write_text(sh_content, encoding="utf-8")
@@ -289,6 +302,7 @@ class AppUpdater:
             subprocess.Popen(
                 ["/bin/bash", str(sh_path)],
                 cwd=str(app_dir),
+                env=clean_env,
                 start_new_session=True,
                 close_fds=True,
             )
