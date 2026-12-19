@@ -856,7 +856,7 @@ let updatePollTimer = null;
 async function checkForUpdate(openModal = false) {
   if (openModal) {
     $("#update-modal").classList.remove("hidden");
-    $("#upd-notes").textContent = "正在连接 GitHub 检查最新版本...";
+    $("#upd-notes").textContent = "正在检查已发布最新版本...";
     $("#btn-apply-update").disabled = true;
   }
   try {

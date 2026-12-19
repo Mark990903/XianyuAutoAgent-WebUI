@@ -87,7 +87,7 @@ class AppUpdater:
                 }
             raise RuntimeError(f"检查更新失败 (HTTP {exc.code})") from exc
         except Exception as exc:
-            raise RuntimeError(f"无法连接 GitHub 检查更新: {exc}") from exc
+            raise RuntimeError(f"无法连接更新服务器检查更新: {exc}") from exc
 
         latest_tag = str(data.get("tag_name") or "").strip()
         latest_ver = latest_tag.lstrip("vV") or APP_VERSION
@@ -163,7 +163,7 @@ class AppUpdater:
 
         for idx, candidate in enumerate(urls):
             try:
-                label = "加速镜像" if candidate.startswith(GITHUB_MIRROR_PREFIX) else "GitHub 官方源"
+                label = "加速镜像" if candidate.startswith(GITHUB_MIRROR_PREFIX) else "官方源"
                 self._set_state(message=f"正在从 {label} 下载最新版...")
                 req = urllib.request.Request(
                     candidate,
