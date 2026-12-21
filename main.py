@@ -55,7 +55,7 @@ class XianyuLive:
         self.toggle_keywords = os.getenv("TOGGLE_KEYWORDS", "。")
         
         # 模拟人工输入配置
-        self.simulate_human_typing = os.getenv("SIMULATE_HUMAN_TYPING", "False").lower() == "true"
+        self.simulate_human_typing = os.getenv("SIMULATE_HUMAN_TYPING", "True").lower() == "true"
 
     async def refresh_token(self):
         """刷新token"""

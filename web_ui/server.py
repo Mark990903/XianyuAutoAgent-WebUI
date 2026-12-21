@@ -14,7 +14,7 @@ from typing import Any, Dict, List, Optional
 
 from dotenv import dotenv_values
 from fastapi import FastAPI, HTTPException, Query, Request, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from openai import OpenAI
 from pydantic import BaseModel
@@ -143,7 +143,10 @@ async def optional_password_auth(request: Request, call_next):
         token = request.headers.get("X-UI-Password") or request.cookies.get("xy_ui_pwd") or ""
         if token != pwd:
             return JSONResponse(status_code=401, content={"detail": "需要访问密码"})
-    return await call_next(request)
+    response = await call_next(request)
+    if path == "/" or path.startswith("/static/"):
+        response.headers.setdefault("Cache-Control", "no-cache, must-revalidate")
+    return response
 
 
 class AuthLoginRequest(BaseModel):
@@ -205,7 +208,13 @@ def serve_index():
     index_path = get_static_dir() / "index.html"
     if not index_path.exists():
         raise HTTPException(status_code=404, detail="前端页面未找到")
-    return FileResponse(index_path)
+    html = index_path.read_text(encoding="utf-8")
+    html = html.replace("/static/style.css", f"/static/style.css?v={APP_VERSION}")
+    html = html.replace("/static/app.js", f"/static/app.js?v={APP_VERSION}")
+    return HTMLResponse(
+        content=html,
+        headers={"Cache-Control": "no-store, no-cache, must-revalidate"},
+    )
 
 
 @app.get("/api/auth/status")
@@ -235,7 +244,7 @@ def get_status():
         "bot": runner.status(),
         "env_ready": _is_env_ready(cfg),
         "model_name": cfg.get("MODEL_NAME", "qwen-max"),
-        "simulate_human_typing": cfg.get("SIMULATE_HUMAN_TYPING", "False"),
+        "simulate_human_typing": cfg.get("SIMULATE_HUMAN_TYPING", "True"),
         "app_version": APP_VERSION,
     }
 

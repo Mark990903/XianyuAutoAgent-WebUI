@@ -10,6 +10,7 @@ const state = {
   appExited: false,
   updating: false,
   uptimeTimer: null,
+  updateCheckTimer: null,
   cookieLoginPollTimer: null,
   botStartedAt: null,
   botRunning: false,
@@ -1195,6 +1196,11 @@ async function initApp() {
   await refreshDashboard();
   connectLogWS();
   checkForUpdate(false);
+  if (!state.updateCheckTimer) {
+    state.updateCheckTimer = setInterval(() => {
+      if (!state.appExited && !state.updating) checkForUpdate(false);
+    }, 30 * 60 * 1000);
+  }
   if (!state.uptimeTimer) {
     state.uptimeTimer = setInterval(updateUptimeDisplay, 1000);
   }
