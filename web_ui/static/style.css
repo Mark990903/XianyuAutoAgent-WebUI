@@ -217,6 +217,20 @@ input[type="checkbox"] { width: 17px; height: 17px; margin: 0; accent-color: var
 .label-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 .guide-link { font-size: 13px; font-weight: 500; color: #7a5f00; text-decoration: none; }
 .guide-link:hover { text-decoration: underline; }
+.items-why-note {
+  margin-top: 10px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: #fbfaf2;
+  border: 1px solid #eee8c8;
+  font-size: 13px;
+  line-height: 1.65;
+  color: #555246;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.items-why-note strong { color: var(--ink); font-size: 13.5px; margin-bottom: 2px; }
 .full-span { grid-column: 1 / -1; }
 .input-with-btn, .sandbox-fetch-row, .sandbox-input-row, .sandbox-item-bar { display: flex; gap: 10px; }
 .input-with-btn { position: relative; }
