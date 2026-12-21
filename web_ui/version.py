@@ -1,5 +1,5 @@
 """Application version and GitHub Release metadata."""
 
-APP_VERSION = "1.0.10"
+APP_VERSION = "1.0.11"
 GITHUB_REPO = "Mark990903/XianyuAutoAgent-WebUI"
 GITHUB_MIRROR_PREFIX = "https://gh-proxy.com/"
