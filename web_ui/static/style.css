@@ -349,7 +349,21 @@ textarea.sandbox-desc { margin: 0 var(--gap) 15px; width: auto; min-height: 66px
 .intent-badge, #chat-count, #items-count { font-size: 13px; background: #0000000b; padding: 2px 8px; border-radius: 7px; color: #48483e; }
 
 /* My Items */
-.items-layout { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); }
+.items-layout {
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  align-items: start;
+}
+.items-layout > .panel:last-child {
+  max-height: 580px;
+}
+#items-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
 .item-card {
   border: 1px solid var(--line);
   border-radius: 12px;
@@ -483,7 +497,7 @@ textarea.sandbox-desc { margin: 0 var(--gap) 15px; width: auto; min-height: 66px
   .log-message { grid-column: 1 / -1; }
   .log-label { padding: 1px 0; font-size: 12px; }
   .log-time { font-size: 13px; }
-  .form-grid, .history-layout { grid-template-columns: minmax(0,1fr); }
+  .form-grid, .history-layout, .items-layout { grid-template-columns: minmax(0,1fr); }
   .chat-list-panel { max-height: 35dvh; }
   .chat-detail-panel { height: 62dvh; }
   .preset-group { gap: 7px; }
