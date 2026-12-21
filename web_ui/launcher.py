@@ -48,6 +48,12 @@ def _install_registered_items_only_guard() -> None:
 
 def _run_worker() -> None:
     """Run upstream main.py directly as a subprocess worker (for frozen .exe mode)."""
+    for stream in (sys.stdout, sys.stderr):
+        if stream is not None and hasattr(stream, "reconfigure"):
+            try:
+                stream.reconfigure(encoding="utf-8", errors="replace", line_buffering=True)
+            except Exception:
+                pass
     _ensure_ssl_certs()
     ensure_runtime_files()
     app_dir = get_app_dir()

@@ -122,6 +122,7 @@ class BotRunner:
             env = os.environ.copy()
             env["PYTHONUNBUFFERED"] = "1"
             env["PYTHONIOENCODING"] = "utf-8"
+            env["PYTHONUTF8"] = "1"
 
             self._token_ok = None
             self._last_error = None
@@ -139,10 +140,7 @@ class BotRunner:
                 env=env,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
-                bufsize=1,
+                bufsize=0,
                 creationflags=creationflags,
             )
 
@@ -158,10 +156,14 @@ class BotRunner:
         self._broadcast({"type": "status", "data": self.status()})
         return self.status()
 
-    def _read_output(self, proc: subprocess.Popen[str]) -> None:
+    def _read_output(self, proc: subprocess.Popen[bytes]) -> None:
         try:
             assert proc.stdout is not None
-            for line in proc.stdout:
+            for raw_line in iter(proc.stdout.readline, b""):
+                try:
+                    line = raw_line.decode("utf-8")
+                except UnicodeDecodeError:
+                    line = raw_line.decode("gbk", errors="replace")
                 self._append_log(line)
         except Exception as exc:
             self._append_log(f"[WebUI] 日志读取异常: {exc}", level="ERROR")
