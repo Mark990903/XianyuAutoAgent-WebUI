@@ -214,6 +214,9 @@ input[type="checkbox"] { width: 17px; height: 17px; margin: 0; accent-color: var
 .form-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 19px var(--gap); padding: var(--gap); }
 .form-group { display: flex; flex-direction: column; gap: 7px; min-width: 0; }
 .form-group label, .label-with-help { font-size: 14px; font-weight: 600; }
+.label-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.guide-link { font-size: 13px; font-weight: 500; color: #7a5f00; text-decoration: none; }
+.guide-link:hover { text-decoration: underline; }
 .full-span { grid-column: 1 / -1; }
 .input-with-btn, .sandbox-fetch-row, .sandbox-input-row, .sandbox-item-bar { display: flex; gap: 10px; }
 .input-with-btn { position: relative; }
@@ -221,6 +224,12 @@ input[type="checkbox"] { width: 17px; height: 17px; margin: 0; accent-color: var
 .toggle-vis { position: absolute; right: 5px; top: 50%; transform: translateY(-50%); border: 0; min-height: 30px; color: var(--muted); }
 #cfg-cookies { font: 13px/1.5 ui-monospace, monospace; }
 .banner { border-radius: 12px; padding: 13px 18px; background: var(--butter); overflow-wrap: anywhere; }
+.banner.warn { background: #fff6e0; color: #7c4a03; }
+.test-result-line + .test-result-line { margin-top: 6px; }
+.test-result-line.ok { color: #155932; }
+.test-result-line.err { color: var(--danger); }
+.cookie-actions { display: flex; align-items: center; gap: 8px; }
+.cookie-login-banner { margin: 14px var(--gap) 0; font-size: 13.5px; line-height: 1.5; }
 .preset-btn.active { background: var(--butter); border-color: #efcf13; }
 .advanced-box {
   margin: 0 var(--gap) var(--gap);

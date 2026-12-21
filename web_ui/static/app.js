@@ -10,6 +10,7 @@ const state = {
   appExited: false,
   updating: false,
   uptimeTimer: null,
+  cookieLoginPollTimer: null,
   botStartedAt: null,
   botRunning: false,
 };
@@ -128,6 +129,10 @@ function renderStatus(data) {
   $("#btn-stop").disabled = !running;
   $("#btn-restart").disabled = false;
   $("#btn-restart").classList.toggle("btn-primary", running);
+  const saveCfgBtn = $("#btn-save-config");
+  if (saveCfgBtn) {
+    saveCfgBtn.textContent = running ? "保存并重启" : "保存配置";
+  }
   updateUptimeDisplay();
 }
 
@@ -342,12 +347,101 @@ async function loadConfig() {
     $("#cfg-cookies").value = config.COOKIES_STR || "";
     $("#cfg-toggle").value = config.TOGGLE_KEYWORDS || "。";
     $("#cfg-typing").value = config.SIMULATE_HUMAN_TYPING === "False" ? "False" : "True";
-    $("#cfg-ui-pwd").value = config.WEB_UI_PASSWORD || "";
     syncPreset();
+    checkCookieLoginAvailability();
   } catch (e) {
     toast(e.message, "err");
   }
 }
+
+async function checkCookieLoginAvailability() {
+  const btn = $("#btn-cookie-login");
+  if (!btn) return;
+  try {
+    const info = await api("/api/cookie-login/available");
+    if (!info.available) {
+      btn.disabled = true;
+      btn.title = "当前环境未检测到本机 Chrome/Edge 浏览器，请手动粘贴 Cookie";
+    } else if (!state.cookieLoginPollTimer) {
+      btn.disabled = false;
+      btn.title = `使用本机 ${info.browser_name} 打开闲鱼网页版扫码登录`;
+    }
+  } catch (_) {}
+}
+
+function stopCookieLoginPolling() {
+  if (state.cookieLoginPollTimer) {
+    clearInterval(state.cookieLoginPollTimer);
+    state.cookieLoginPollTimer = null;
+  }
+}
+
+function setCookieLoginUI(statusObj) {
+  const btn = $("#btn-cookie-login");
+  const cancelBtn = $("#btn-cookie-login-cancel");
+  const banner = $("#cookie-login-banner");
+  const st = statusObj.state || "idle";
+  const active = st === "launching" || st === "waiting";
+
+  btn.disabled = active;
+  btn.textContent = active ? "等待扫码登录..." : "扫码一键获取 Cookie";
+  cancelBtn.classList.toggle("hidden", !active);
+
+  if (statusObj.message) {
+    banner.textContent = statusObj.message;
+    banner.className = "banner cookie-login-banner"
+      + (st === "success" ? " ok" : "")
+      + (st === "error" || st === "timeout" ? " err" : "");
+    banner.classList.remove("hidden");
+  }
+}
+
+async function pollCookieLoginStatus() {
+  try {
+    const res = await api("/api/cookie-login/status");
+    setCookieLoginUI(res);
+    if (res.state === "success") {
+      stopCookieLoginPolling();
+      if (res.cookie) {
+        $("#cfg-cookies").value = res.cookie;
+      }
+      toast(state.botRunning ? "已自动获取闲鱼 Cookie，请点击右上角「保存并重启」生效" : "已自动获取闲鱼 Cookie，请点击右上角「保存配置」");
+    } else if (["cancelled", "timeout", "error", "idle"].includes(res.state)) {
+      stopCookieLoginPolling();
+    }
+  } catch (e) {
+    stopCookieLoginPolling();
+    setCookieLoginUI({ state: "error", message: `查询扫码状态失败：${e.message}` });
+  }
+}
+
+$("#btn-cookie-login").addEventListener("click", async () => {
+  stopCookieLoginPolling();
+  const banner = $("#cookie-login-banner");
+  banner.className = "banner cookie-login-banner";
+  banner.textContent = "正在启动本机浏览器打开闲鱼网页版...";
+  banner.classList.remove("hidden");
+  $("#btn-cookie-login").disabled = true;
+  $("#btn-cookie-login").textContent = "正在启动...";
+  try {
+    const res = await api("/api/cookie-login/start", { method: "POST" });
+    setCookieLoginUI(res);
+    state.cookieLoginPollTimer = setInterval(pollCookieLoginStatus, 1000);
+  } catch (e) {
+    setCookieLoginUI({ state: "error", message: e.message });
+    toast(e.message, "err");
+  }
+});
+
+$("#btn-cookie-login-cancel").addEventListener("click", async () => {
+  stopCookieLoginPolling();
+  try {
+    const res = await api("/api/cookie-login/cancel", { method: "POST" });
+    setCookieLoginUI(res);
+  } catch (e) {
+    setCookieLoginUI({ state: "cancelled", message: "已取消等待" });
+  }
+});
 
 function collectConfig(restart) {
   return {
@@ -357,7 +451,6 @@ function collectConfig(restart) {
     COOKIES_STR: $("#cfg-cookies").value.replace(/[\r\n]+/g, "").trim(),
     TOGGLE_KEYWORDS: $("#cfg-toggle").value.trim(),
     SIMULATE_HUMAN_TYPING: $("#cfg-typing").value,
-    WEB_UI_PASSWORD: $("#cfg-ui-pwd").value.trim(),
     restart,
   };
 }
@@ -374,49 +467,96 @@ async function saveConfig(restart) {
       model_name: $("#cfg-model-name").value.trim(),
       simulate_human_typing: $("#cfg-typing").value,
     });
-    toast(restart ? "配置已保存并重启机器人" : "配置已保存到 .env");
+    toast(restart ? "配置已保存并重启机器人" : "配置已保存（可在「运行控制台」随时启动机器人）");
   } catch (e) {
     toast(e.message, "err");
   }
 }
 
-$("#btn-save-config").addEventListener("click", () => saveConfig(false));
-$("#btn-save-restart").addEventListener("click", () => saveConfig(true));
+$("#btn-save-config").addEventListener("click", () => saveConfig(Boolean(state.botRunning)));
 
 $("#btn-test-llm").addEventListener("click", async () => {
+  const btn = $("#btn-test-llm");
   const banner = $("#llm-test-banner");
   banner.className = "banner";
-  banner.textContent = "正在测试大模型接口连通性...";
+  banner.textContent = "正在同时测试大模型接口与闲鱼 Cookie 登录态...";
   banner.classList.remove("hidden");
+  btn.disabled = true;
+
   try {
-    const res = await api("/api/config/test-llm", {
-      method: "POST",
-      body: JSON.stringify({
-        API_KEY: $("#cfg-api-key").value.trim(),
-        MODEL_BASE_URL: $("#cfg-base-url").value.trim(),
-        MODEL_NAME: $("#cfg-model-name").value.trim(),
+    const [llmSettled, cookieSettled] = await Promise.allSettled([
+      api("/api/config/test-llm", {
+        method: "POST",
+        body: JSON.stringify({
+          API_KEY: $("#cfg-api-key").value.trim(),
+          MODEL_BASE_URL: $("#cfg-base-url").value.trim(),
+          MODEL_NAME: $("#cfg-model-name").value.trim(),
+        }),
       }),
-    });
-    if (res.ok) {
-      banner.className = "banner ok";
-      banner.textContent = `连接成功！模型 ${res.model} 回复「${res.reply}」，耗时 ${res.latency_ms}ms`;
-    } else {
-      banner.className = "banner err";
-      banner.textContent = `连接失败：${res.error}`;
-    }
-  } catch (e) {
-    banner.className = "banner err";
-    banner.textContent = `测试异常：${e.message}`;
+      api("/api/config/test-cookie", {
+        method: "POST",
+        body: JSON.stringify({
+          COOKIES_STR: $("#cfg-cookies").value.replace(/[\r\n]+/g, "").trim(),
+        }),
+      }),
+    ]);
+
+    const llmRes = llmSettled.status === "fulfilled"
+      ? llmSettled.value
+      : { ok: false, error: llmSettled.reason?.message || "请求异常" };
+    const cookieRes = cookieSettled.status === "fulfilled"
+      ? cookieSettled.value
+      : { ok: false, error: cookieSettled.reason?.message || "请求异常" };
+
+    const llmLine = document.createElement("div");
+    llmLine.className = `test-result-line ${llmRes.ok ? "ok" : "err"}`;
+    llmLine.textContent = llmRes.ok
+      ? `✅ 大模型：${llmRes.model} 连接成功，回复「${llmRes.reply}」（${llmRes.latency_ms}ms）`
+      : `❌ 大模型：${llmRes.error}`;
+
+    const cookieLine = document.createElement("div");
+    cookieLine.className = `test-result-line ${cookieRes.ok ? "ok" : "err"}`;
+    cookieLine.textContent = cookieRes.ok
+      ? `✅ 闲鱼账号：Cookie 有效（账号 ID: ${cookieRes.unb}，${cookieRes.latency_ms}ms）`
+      : `❌ 闲鱼账号：${cookieRes.error}`;
+
+    const bothOk = Boolean(llmRes.ok && cookieRes.ok);
+    const bothErr = Boolean(!llmRes.ok && !cookieRes.ok);
+    banner.className = `banner ${bothOk ? "ok" : (bothErr ? "err" : "warn")}`;
+    banner.replaceChildren(llmLine, cookieLine);
+  } finally {
+    btn.disabled = false;
   }
 });
 
+const API_KEY_GUIDES = [
+  { match: "dashscope.aliyuncs.com", label: "前往阿里云百炼获取密钥 ↗", url: "https://bailian.console.aliyun.com/?apiKey=1#/api-key" },
+  { match: "api.deepseek.com", label: "前往 DeepSeek 获取密钥 ↗", url: "https://platform.deepseek.com/api_keys" },
+  { match: "open.bigmodel.cn", label: "前往智谱开放平台获取密钥 ↗", url: "https://open.bigmodel.cn/usercenter/apikeys" },
+];
+
+function syncApiKeyGuide(baseUrl) {
+  const link = $("#api-key-guide-link");
+  if (!link) return;
+  const hit = API_KEY_GUIDES.find((g) => baseUrl.includes(g.match));
+  if (hit) {
+    link.href = hit.url;
+    link.textContent = hit.label;
+    link.classList.remove("hidden");
+  } else {
+    link.classList.add("hidden");
+  }
+}
+
 function syncPreset() {
+  const model = $("#cfg-model-name").value.trim();
+  const url = $("#cfg-base-url").value.trim();
   for (const btn of $$(".preset-btn")) {
-    const active = btn.dataset.model === $("#cfg-model-name").value.trim()
-      && btn.dataset.url === $("#cfg-base-url").value.trim();
+    const active = btn.dataset.model === model && btn.dataset.url === url;
     btn.classList.toggle("active", active);
     btn.setAttribute("aria-pressed", String(active));
   }
+  syncApiKeyGuide(url);
 }
 $("#cfg-model-name").addEventListener("input", syncPreset);
 $("#cfg-base-url").addEventListener("input", syncPreset);

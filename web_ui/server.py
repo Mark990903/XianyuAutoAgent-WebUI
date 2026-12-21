@@ -18,8 +18,10 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from openai import OpenAI
 from pydantic import BaseModel
+import requests
 
 from web_ui.bot_runner import BotRunner
+from web_ui.browser_login import BrowserLoginManager
 from web_ui.paths import (
     PROMPT_META,
     ensure_runtime_files,
@@ -49,6 +51,7 @@ PROMPT_BY_KEY = {item["key"]: item for item in PROMPT_META}
 
 runner = BotRunner()
 updater = AppUpdater()
+browser_login = BrowserLoginManager()
 _shutdown_callbacks: List[Any] = []
 
 
@@ -125,6 +128,7 @@ async def lifespan(_app: FastAPI):
         runner.start()
 
     yield
+    browser_login.cancel()
     runner.stop()
 
 
@@ -162,6 +166,10 @@ class TestLLMRequest(BaseModel):
     API_KEY: Optional[str] = None
     MODEL_BASE_URL: Optional[str] = None
     MODEL_NAME: Optional[str] = None
+
+
+class TestCookieRequest(BaseModel):
+    COOKIES_STR: Optional[str] = None
 
 
 class PromptUpdateRequest(BaseModel):
@@ -389,6 +397,131 @@ async def test_llm(req: TestLLMRequest):
             }
 
     return await asyncio.to_thread(_call)
+
+
+def _parse_cookie_str(raw: str) -> Dict[str, str]:
+    text = raw.replace("\r", "").replace("\n", "").strip()
+    if text.lower().startswith("cookie:"):
+        text = text[7:].strip()
+    cookies: Dict[str, str] = {}
+    for part in text.split(";"):
+        part = part.strip()
+        if not part or "=" not in part:
+            continue
+        k, v = part.split("=", 1)
+        k = k.strip()
+        if k:
+            cookies[k] = v.strip()
+    return cookies
+
+
+@app.post("/api/config/test-cookie")
+async def test_cookie(req: TestCookieRequest):
+    cfg = _read_env_dict()
+    raw = req.COOKIES_STR if req.COOKIES_STR is not None else cfg.get("COOKIES_STR", "")
+    raw = raw.replace("\r", "").replace("\n", "").strip()
+
+    if not raw or "your_cookies" in raw:
+        return {"ok": False, "error": "尚未填写闲鱼 Cookie，请先点击「扫码一键获取 Cookie」或手动粘贴"}
+
+    cookies = _parse_cookie_str(raw)
+    missing = [k for k in ("unb", "cookie2") if not cookies.get(k)]
+    if missing:
+        return {
+            "ok": False,
+            "error": f"Cookie 缺少关键字段（{', '.join(missing)}），请重新扫码获取或复制完整 Cookie",
+        }
+
+    def _call() -> Dict[str, Any]:
+        t0 = time.perf_counter()
+        session = requests.Session()
+        session.headers.update(
+            {
+                "accept": "application/json",
+                "accept-language": "zh-CN,zh;q=0.9",
+                "origin": "https://www.goofish.com",
+                "referer": "https://www.goofish.com/",
+                "user-agent": (
+                    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+                    "AppleWebKit/537.36 (KHTML, like Gecko) "
+                    "Chrome/133.0.0.0 Safari/537.36"
+                ),
+            }
+        )
+        for k, v in cookies.items():
+            session.cookies.set(k, v, domain=".goofish.com")
+
+        try:
+            resp = session.post(
+                "https://passport.goofish.com/newlogin/hasLogin.do",
+                params={"appName": "xianyu", "fromSite": "77"},
+                data={
+                    "hid": cookies.get("unb", ""),
+                    "ltl": "true",
+                    "appName": "xianyu",
+                    "appEntrance": "web",
+                    "_csrf_token": cookies.get("XSRF-TOKEN", ""),
+                    "umidToken": "",
+                    "hsiz": cookies.get("cookie2", ""),
+                    "bizParams": "taobaoBizLoginFrom=web",
+                    "mainPage": "false",
+                    "isMobile": "false",
+                    "lang": "zh_CN",
+                    "returnUrl": "",
+                    "fromSite": "77",
+                    "isIframe": "true",
+                    "documentReferer": "https://www.goofish.com/",
+                    "defaultView": "hasLogin",
+                    "umidTag": "SERVER",
+                    "deviceId": cookies.get("cna", ""),
+                },
+                timeout=10.0,
+            )
+            res_json = resp.json()
+            latency_ms = int((time.perf_counter() - t0) * 1000)
+            if isinstance(res_json, dict) and res_json.get("content", {}).get("success"):
+                return {
+                    "ok": True,
+                    "unb": cookies.get("unb", ""),
+                    "latency_ms": latency_ms,
+                }
+            return {
+                "ok": False,
+                "unb": cookies.get("unb", ""),
+                "error": "Cookie 已过期或登录态失效，请重新点击「扫码一键获取 Cookie」",
+                "latency_ms": latency_ms,
+            }
+        except Exception as exc:
+            return {
+                "ok": False,
+                "error": f"闲鱼接口请求失败：{exc}",
+                "latency_ms": int((time.perf_counter() - t0) * 1000),
+            }
+
+    return await asyncio.to_thread(_call)
+
+
+@app.get("/api/cookie-login/available")
+def cookie_login_available():
+    return browser_login.check_available()
+
+
+@app.post("/api/cookie-login/start")
+async def cookie_login_start():
+    try:
+        return await browser_login.start()
+    except RuntimeError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@app.get("/api/cookie-login/status")
+def cookie_login_status():
+    return browser_login.status()
+
+
+@app.post("/api/cookie-login/cancel")
+def cookie_login_cancel():
+    return browser_login.cancel()
 
 
 @app.get("/api/prompts")

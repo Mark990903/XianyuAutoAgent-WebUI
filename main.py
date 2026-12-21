@@ -624,7 +624,13 @@ class XianyuLive:
                     "Accept-Language": "zh-CN,zh;q=0.9",
                 }
 
-                async with websockets.connect(self.base_url, extra_headers=headers) as websocket:
+                import inspect
+                ws_headers_key = (
+                    "additional_headers"
+                    if "additional_headers" in inspect.signature(websockets.connect).parameters
+                    else "extra_headers"
+                )
+                async with websockets.connect(self.base_url, **{ws_headers_key: headers}) as websocket:
                     self.ws = websocket
                     await self.init(websocket)
                     

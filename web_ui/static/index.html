@@ -129,12 +129,11 @@
         <header class="page-header">
           <div>
             <h1>账号与模型</h1>
-            <p class="muted">配置闲鱼账号和 AI 模型，保存并重启后生效</p>
+            <p class="muted">配置闲鱼账号和 AI 模型，保存后运行中将自动重启生效</p>
           </div>
           <div class="header-actions">
             <button id="btn-test-llm" class="btn">测试连接</button>
-            <button id="btn-save-config" class="btn">仅保存</button>
-            <button id="btn-save-restart" class="btn btn-primary">保存并重启</button>
+            <button id="btn-save-config" class="btn btn-primary">保存配置</button>
           </div>
         </header>
 
@@ -153,7 +152,20 @@
 
           <div class="form-grid">
             <div class="form-group full-span">
-              <label for="cfg-api-key">API 密钥</label>
+              <div class="label-row">
+                <div class="label-with-help">
+                  <label for="cfg-api-key">API 密钥</label>
+                  <span class="help-tip" tabindex="0" aria-label="如何获取 API 密钥">?
+                    <span class="help-tooltip">
+                      <strong>如何获取大模型 API 密钥？</strong><br />
+                      1. 先在上方选择一个平台（如通义千问 / DeepSeek / 智谱），点右侧「前往获取密钥」打开官方控制台。<br />
+                      2. 登录并完成实名认证（新用户一般自带免费额度），在 <b>API Key 管理</b> 中新建一个密钥。<br />
+                      3. 复制生成的密钥（通常以 <code>sk-</code> 开头）粘贴到这里，点右上角「测试连接」验证即可。
+                    </span>
+                  </span>
+                </div>
+                <a id="api-key-guide-link" class="guide-link" href="https://bailian.console.aliyun.com/?apiKey=1#/api-key" target="_blank" rel="noopener noreferrer">前往阿里云百炼获取密钥 ↗</a>
+              </div>
               <div class="input-with-btn">
                 <input id="cfg-api-key" type="password" placeholder="粘贴对应平台的大模型 API 密钥（如 sk-...）" autocomplete="off" />
                 <button type="button" class="btn btn-sm toggle-vis" data-target="cfg-api-key">显示</button>
@@ -162,7 +174,14 @@
           </div>
         </div>
         <div class="panel">
-          <div class="panel-header"><div class="panel-title">闲鱼账号设置</div></div>
+          <div class="panel-header">
+            <div class="panel-title">闲鱼账号设置</div>
+            <div class="cookie-actions">
+              <button id="btn-cookie-login" type="button" class="btn btn-primary btn-sm">扫码一键获取 Cookie</button>
+              <button id="btn-cookie-login-cancel" type="button" class="btn btn-sm hidden">取消等待</button>
+            </div>
+          </div>
+          <div id="cookie-login-banner" class="banner cookie-login-banner hidden"></div>
           <div class="form-grid">
             <div class="form-group full-span">
               <div class="label-with-help">
@@ -170,13 +189,15 @@
                 <span class="help-tip" tabindex="0" aria-label="如何获取闲鱼 Cookie">?
                   <span class="help-tooltip">
                     <strong>如何获取闲鱼 Cookie？</strong><br />
+                    <b>推荐</b>：直接点右上角「扫码一键获取 Cookie」，在弹出的浏览器里用闲鱼 App 扫码即可自动填入。<br /><br />
+                    <b>手动方式</b>：<br />
                     1. 电脑浏览器打开 <code>www.goofish.com</code> 并扫码登录闲鱼。<br />
                     2. 按 <b>F12</b> 打开开发者工具 → 切到「网络 (Network)」→ 点「Fetch/XHR」。<br />
                     3. 刷新页面，任点一条请求 → 下拉找到「请求标头 (Request Headers)」→ 右键复制 <b>Cookie</b> 的值粘贴到这里即可。
                   </span>
                 </span>
               </div>
-              <textarea id="cfg-cookies" rows="4" placeholder="粘贴从闲鱼网页版复制的 Cookie"></textarea>
+              <textarea id="cfg-cookies" rows="4" placeholder="点击右上角「扫码一键获取 Cookie」，或手动粘贴从闲鱼网页版复制的 Cookie"></textarea>
             </div>
 
             <div class="form-group">
@@ -195,17 +216,11 @@
           </div>
 
           <details class="advanced-box">
-            <summary class="advanced-summary">高级设置（自定义模型接口 / 面板访问密码）</summary>
+            <summary class="advanced-summary">高级设置（自定义模型名称与接口地址）</summary>
             <div class="form-grid advanced-grid">
-              <div class="form-group">
+              <div class="form-group full-span">
                 <label for="cfg-model-name">模型名称</label>
                 <input id="cfg-model-name" type="text" placeholder="qwen-max" />
-              </div>
-
-              <div class="form-group">
-                <label for="cfg-ui-pwd">控制台访问密码（选填）</label>
-                <input id="cfg-ui-pwd" type="password" placeholder="留空表示免密访问" autocomplete="off" />
-                <small class="muted">局域网或远程访问时建议设置</small>
               </div>
 
               <div class="form-group full-span">
@@ -408,7 +423,7 @@
         <div class="guide-section">
           <h3>一、快速上手流程（4 步搞定）</h3>
           <ol class="guide-list">
-            <li><b>账号与模型</b>：选择一个大模型预设（如通义千问 / DeepSeek），填好 <b>API 密钥</b> 和 <b>闲鱼网页版 Cookie</b>（不知道怎么拿可把鼠标移到旁边的 <code>?</code> 查看步骤），点「测试连接」通过后「保存并重启」。</li>
+            <li><b>账号与模型</b>：选择一个大模型预设（如通义千问 / DeepSeek），填好 <b>API 密钥</b>，点 <b>「扫码一键获取 Cookie」</b> 扫码登录闲鱼（或手动粘贴 Cookie），点「测试连接」通过后「保存并重启」。</li>
             <li><b>我的商品（必做）</b>：把你在售的商品链接/ID、标题、售价和详情录入保存（可顺便写上底价与注意事项）。<b>为保护账号安全、避免触发闲鱼风控，机器人只会自动回复已录入「我的商品」的商品</b>；未录入的商品会自动跳过，留给你人工回复。</li>
             <li><b>专家与沙盒</b>：根据你的商品微调话术，在右侧模拟买家提问测试效果，满意后点「保存并重启」。</li>
             <li><b>挂机、人工接管与退出</b>：关掉浏览器网页不影响后台运行，软件会在系统托盘（Mac 顶部菜单栏 / Windows 右下角）常驻小鱼图标，随时可一眼看到是否在线。如需暂停<b>某一位客户</b>的自动回复，直接在该客户的闲鱼聊天窗口发送一个句号 <code>。</code>（再次发送 <code>。</code> 恢复）；如需暂停<b>全部客户</b>，在「运行控制台」右上角点 <b>「停止」</b>；如需彻底关闭整个软件，点左下角 <b>「退出软件」</b> 或托盘小鱼图标里的 <b>「退出软件」</b> 即可。</li>

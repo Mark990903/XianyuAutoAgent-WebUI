@@ -20,6 +20,7 @@ hiddenimports = (
         "utils.xianyu_utils",
         "web_ui.server",
         "web_ui.bot_runner",
+        "web_ui.browser_login",
         "web_ui.sandbox",
         "web_ui.paths",
         "web_ui.updater",
