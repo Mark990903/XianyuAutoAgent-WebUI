@@ -5,6 +5,8 @@ const state = {
   activePromptKey: "classify",
   sandboxHistory: [],
   cachedItems: [],
+  itemsBatchMode: false,
+  selectedItemIds: new Set(),
   ws: null,
   wsFailCount: 0,
   appExited: false,
@@ -708,35 +710,85 @@ function editItemIntoForm(it) {
   $("#item-input-title").focus();
 }
 
-async function loadItemsTab() {
-  try {
-    const { items } = await api("/api/items");
-    state.cachedItems = items;
-    $("#items-count").textContent = items.length;
-    const list = $("#items-list");
-    list.innerHTML = "";
-    if (!items.length) {
-      list.innerHTML = '<div class="chat-empty">还没有录入商品，在左侧添加你的第一个在售商品吧</div>';
-      return;
-    }
-    for (const it of items) {
-      const card = document.createElement("div");
-      card.className = "item-card";
+function syncItemsBatchBar() {
+  const bar = $("#items-batch-bar");
+  const modeBtn = $("#btn-items-batch-mode");
+  const delBtn = $("#btn-items-batch-delete");
+  const selAll = $("#chk-items-select-all");
+  const total = state.cachedItems.length;
+  const count = state.selectedItemIds.size;
 
-      const head = document.createElement("div");
-      head.className = "item-card-head";
+  if (!total && state.itemsBatchMode) {
+    state.itemsBatchMode = false;
+    state.selectedItemIds.clear();
+  }
+
+  modeBtn.disabled = total === 0;
+  modeBtn.textContent = state.itemsBatchMode ? "退出批量" : "批量删除";
+  bar.classList.toggle("hidden", !state.itemsBatchMode);
+  delBtn.disabled = count === 0;
+  delBtn.textContent = `删除选中 (${count})`;
+  selAll.checked = total > 0 && count === total;
+  selAll.indeterminate = count > 0 && count < total;
+}
+
+function renderItemsList() {
+  const items = state.cachedItems;
+  $("#items-count").textContent = items.length;
+  const list = $("#items-list");
+  list.innerHTML = "";
+  syncItemsBatchBar();
+
+  if (!items.length) {
+    list.innerHTML = '<div class="chat-empty">还没有录入商品，在左侧添加你的第一个在售商品吧</div>';
+    return;
+  }
+
+  for (const it of items) {
+    const id = String(it.item_id);
+    const checked = state.selectedItemIds.has(id);
+    const card = document.createElement("div");
+    card.className = `item-card${state.itemsBatchMode ? " batch-mode" : ""}${checked ? " selected" : ""}`;
+
+    const head = document.createElement("div");
+    head.className = "item-card-head";
+
+    if (state.itemsBatchMode) {
+      const titleWrap = document.createElement("div");
+      titleWrap.className = "item-card-title-wrap";
+      const chk = document.createElement("input");
+      chk.type = "checkbox";
+      chk.checked = checked;
+      chk.setAttribute("aria-label", `选择 ${it.title || id}`);
+      chk.addEventListener("click", (e) => e.stopPropagation());
+      chk.addEventListener("change", () => {
+        if (chk.checked) state.selectedItemIds.add(id);
+        else state.selectedItemIds.delete(id);
+        card.classList.toggle("selected", chk.checked);
+        syncItemsBatchBar();
+      });
+      titleWrap.append(chk, textElement("div", "item-card-title", it.title || `商品 ${id}`));
+      head.append(titleWrap, textElement("div", "item-card-price", `¥${it.price ?? "-"}`));
+
+      card.addEventListener("click", () => {
+        chk.checked = !chk.checked;
+        chk.dispatchEvent(new Event("change"));
+      });
+    } else {
       head.append(
-        textElement("div", "item-card-title", it.title || `商品 ${it.item_id}`),
+        textElement("div", "item-card-title", it.title || `商品 ${id}`),
         textElement("div", "item-card-price", `¥${it.price ?? "-"}`)
       );
+    }
 
-      const desc = textElement("div", "item-card-desc", it.description || "暂无详细描述");
+    const desc = textElement("div", "item-card-desc", it.description || "暂无详细描述");
 
-      const foot = document.createElement("div");
-      foot.className = "item-card-foot";
-      const actions = document.createElement("div");
-      actions.className = "item-card-actions";
+    const foot = document.createElement("div");
+    foot.className = "item-card-foot";
+    const actions = document.createElement("div");
+    actions.className = "item-card-actions";
 
+    if (!state.itemsBatchMode) {
       const btnEdit = document.createElement("button");
       btnEdit.className = "btn btn-sm";
       btnEdit.textContent = "编辑";
@@ -748,7 +800,7 @@ async function loadItemsTab() {
       btnDel.addEventListener("click", async () => {
         if (!confirm(`确定删除商品「${it.title}」吗？`)) return;
         try {
-          await api(`/api/items/${encodeURIComponent(it.item_id)}`, { method: "DELETE" });
+          await api(`/api/items/${encodeURIComponent(id)}`, { method: "DELETE" });
           toast("商品已删除");
           await loadItemsTab();
           await loadItemsForSandbox();
@@ -758,14 +810,70 @@ async function loadItemsTab() {
       });
 
       actions.append(btnEdit, btnDel);
-      foot.append(textElement("span", "", `编号 ${it.item_id}`), actions);
-      card.append(head, desc, foot);
-      list.appendChild(card);
     }
+
+    foot.append(textElement("span", "", `编号 ${id}`), actions);
+    card.append(head, desc, foot);
+    list.appendChild(card);
+  }
+}
+
+async function loadItemsTab() {
+  try {
+    const { items } = await api("/api/items");
+    state.cachedItems = items;
+    const validIds = new Set(items.map((it) => String(it.item_id)));
+    for (const id of Array.from(state.selectedItemIds)) {
+      if (!validIds.has(id)) state.selectedItemIds.delete(id);
+    }
+    renderItemsList();
   } catch (e) {
     toast(e.message, "err");
   }
 }
+
+$("#btn-items-batch-mode").addEventListener("click", () => {
+  state.itemsBatchMode = !state.itemsBatchMode;
+  if (!state.itemsBatchMode) state.selectedItemIds.clear();
+  renderItemsList();
+});
+
+$("#btn-items-batch-cancel").addEventListener("click", () => {
+  state.itemsBatchMode = false;
+  state.selectedItemIds.clear();
+  renderItemsList();
+});
+
+$("#chk-items-select-all").addEventListener("change", (e) => {
+  if (e.target.checked) {
+    state.selectedItemIds = new Set(state.cachedItems.map((it) => String(it.item_id)));
+  } else {
+    state.selectedItemIds.clear();
+  }
+  renderItemsList();
+});
+
+$("#btn-items-batch-delete").addEventListener("click", async () => {
+  const ids = Array.from(state.selectedItemIds);
+  if (!ids.length) return;
+  if (!confirm(`确定要批量删除选中的 ${ids.length} 个商品吗？此操作不可撤销。`)) return;
+  const btn = $("#btn-items-batch-delete");
+  btn.disabled = true;
+  try {
+    const res = await api("/api/items/batch-delete", {
+      method: "POST",
+      body: JSON.stringify({ item_ids: ids }),
+    });
+    state.itemsBatchMode = false;
+    state.selectedItemIds.clear();
+    toast(`已批量删除 ${res.deleted ?? ids.length} 个商品`);
+    await loadItemsTab();
+    await loadItemsForSandbox();
+  } catch (e) {
+    toast(e.message, "err");
+    syncItemsBatchBar();
+  }
+});
 
 $("#btn-try-autofill").addEventListener("click", async () => {
   const raw = $("#item-input-id").value.trim();

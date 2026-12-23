@@ -198,6 +198,10 @@ class SaveItemRequest(BaseModel):
     description: str = ""
 
 
+class BatchDeleteItemsRequest(BaseModel):
+    item_ids: List[str]
+
+
 class UpdateApplyRequest(BaseModel):
     use_mirror: bool = True
     force: bool = False
@@ -772,6 +776,25 @@ def save_item_manual(req: SaveItemRequest):
             "description": desc,
         },
     }
+
+
+@app.post("/api/items/batch-delete")
+def batch_delete_items(req: BatchDeleteItemsRequest):
+    ids = [str(x).strip() for x in req.item_ids if str(x).strip()]
+    if not ids:
+        return {"ok": True, "deleted": 0}
+    db_path = get_db_path()
+    if not db_path.exists():
+        return {"ok": True, "deleted": 0}
+    placeholders = ",".join("?" for _ in ids)
+    conn = sqlite3.connect(str(db_path))
+    try:
+        cur = conn.execute(f"DELETE FROM items WHERE item_id IN ({placeholders})", ids)
+        conn.commit()
+        deleted = cur.rowcount if cur.rowcount is not None and cur.rowcount >= 0 else len(ids)
+    finally:
+        conn.close()
+    return {"ok": True, "deleted": deleted}
 
 
 @app.delete("/api/items/{item_id}")

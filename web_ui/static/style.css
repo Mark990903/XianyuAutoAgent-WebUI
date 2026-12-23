@@ -383,6 +383,22 @@ textarea.sandbox-desc { margin: 0 var(--gap) 15px; width: auto; min-height: 66px
   display: flex;
   flex-direction: column;
   gap: 8px;
+  transition: border-color 0.15s, background-color 0.15s;
+}
+.item-card.batch-mode { cursor: pointer; user-select: none; }
+.item-card.batch-mode:hover { border-color: #d8cfa0; }
+.item-card.selected { border-color: #e6c200; background: #fffdf0; }
+.item-card-title-wrap { display: flex; align-items: center; gap: 9px; min-width: 0; }
+.item-card-title-wrap input[type="checkbox"] { flex: none; }
+.items-header-actions, .items-batch-actions { display: flex; align-items: center; gap: 8px; }
+.items-batch-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px var(--gap);
+  border-bottom: 1px solid var(--line);
+  background: #fbfaf2;
 }
 .item-card-head {
   display: flex;

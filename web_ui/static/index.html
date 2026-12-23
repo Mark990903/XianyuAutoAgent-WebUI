@@ -300,7 +300,20 @@
           <div class="panel">
             <div class="panel-header">
               <div class="panel-title">已录入商品 <span id="items-count">0</span></div>
-              <button id="btn-refresh-items" class="btn btn-sm">刷新</button>
+              <div class="items-header-actions">
+                <button id="btn-items-batch-mode" class="btn btn-sm">批量删除</button>
+                <button id="btn-refresh-items" class="btn btn-sm">刷新</button>
+              </div>
+            </div>
+            <div id="items-batch-bar" class="items-batch-bar hidden">
+              <label class="checkbox-label">
+                <input type="checkbox" id="chk-items-select-all" />
+                全选
+              </label>
+              <div class="items-batch-actions">
+                <button id="btn-items-batch-delete" class="btn btn-sm btn-danger" disabled>删除选中 (0)</button>
+                <button id="btn-items-batch-cancel" class="btn btn-sm">取消</button>
+              </div>
             </div>
             <div id="items-list" class="chat-list">
               <div class="chat-empty">还没有录入商品。机器人仅自动回复已录入的商品，请在左侧添加你在售的商品</div>
